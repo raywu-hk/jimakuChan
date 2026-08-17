@@ -58,7 +58,7 @@
   };
   const TRANS_LANGS = () => [['none', '— なし / none —']].concat(LANG_NAMES.map(([c, n, ja, en]) => [c, langLabel(c, n, ja, en)]));
   // 認識言語（Web Speech API のロケール）：[コード, LANG_NAMES のキー, 補足]
-  const RECOG_LANGS = [['ja', 'ja'], ['en-US', 'en', '(US)'], ['en-GB', 'en', '(UK)'], ['ko', 'ko'], ['zh-CN', 'zh-CN'], ['zh-TW', 'zh-TW'], ['zh-HK', 'zh-HK'],
+  const RECOG_LANGS = [['ja', 'ja'], ['en-US', 'en', '(US)'], ['en-GB', 'en', '(UK)'], ['ko', 'ko'], ['zh-CN', 'zh-CN'], ['zh-TW', 'zh-TW'], ['yue-Hant-HK', 'zh-HK'],
     ['fr-FR', 'fr'], ['it-IT', 'it'], ['de-DE', 'de'], ['es-ES', 'es'], ['pt-BR', 'pt', '(BR)'], ['pt-PT', 'pt', '(PT)'], ['ru-RU', 'ru'], ['uk-UA', 'uk'], ['pl-PL', 'pl'],
     ['nl-NL', 'nl'], ['sv-SE', 'sv'], ['tr-TR', 'tr'], ['id-ID', 'id'], ['vi-VN', 'vi'], ['th-TH', 'th'], ['ar-SA', 'ar'], ['el-GR', 'el'], ['hi-IN', 'hi']];
   const recogLangOptions = () => RECOG_LANGS.map(([code, key, extra]) => { const l = LANG_NAMES.find(x => x[0] === key); return [code, langLabel(code, l[1], l[2], l[3], extra || '')]; });
@@ -251,7 +251,7 @@
   const RE_CJK_SPACE_EDGE = new RegExp('(?<=' + CJK + ')[ \\u3000]+(?=[!?,.、。，．！？])|(?<=[、。，．！？（「])[ \\u3000]+', 'gu');
   function tidy(text) {
     let r = String(text || '');
-    if (/^(ja|zh|th|ko)/i.test(S.recog)) r = r.replace(RE_CJK_SPACE, '').replace(RE_CJK_SPACE_EDGE, '');
+    if (/^(ja|zh|th|ko|yue)/i.test(S.recog)) r = r.replace(RE_CJK_SPACE, '').replace(RE_CJK_SPACE_EDGE, '');
     return r.replace(/\s{2,}/g, ' ').trim();
   }
   const filt = (f, s) => (f ? f.apply(s) : s);

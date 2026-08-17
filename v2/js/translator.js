@@ -11,6 +11,7 @@
 
   function gasNormalize(code) {
     if (!code) return code;
+    if (/^yue-Hant-HK$/i.test(code)) return 'zh-Hant'; // Web Speech API の広東語ロケール
     if (/^zh-/i.test(code)) return code;      // zh-CN / zh-TW / zh-HK はそのまま
     return code.split('-')[0];
   }

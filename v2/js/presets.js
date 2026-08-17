@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  const VERSION = '2026.08.17 08:35';   // 更新時に日付＋時刻（JST）を書き換える
+  const VERSION = '2026.08.18 22:44';   // 更新時に日付＋時刻（JST）を書き換える
   const KEY = 'jimakuChan_v2_presets';
   const KEY_UI = 'jimakuChan_v2_ui';
 
@@ -82,7 +82,7 @@
     if (!s || typeof s !== 'object') return {};
     const num = (v, d) => { const n = parseFloat(v); return isNaN(n) ? d : n; };
     const out = {
-      recog: s.recog || 'ja',
+      recog: s.recog === 'zh-HK' ? 'yue-Hant-HK' : (s.recog || 'ja'),
       recogModel: s.recog_model || 'cloud',
       shortPause: num(s.short_pause, 750),
       timer: s.timer === '' || s.timer === undefined ? 0 : num(s.timer, 7000),
@@ -109,6 +109,13 @@
     // v1 の "\\ " エスケープ済み Google フォント名の残りを掃除／全体の折り返し設定を行ごとへ
     out.lines.forEach(l => { l.font = String(l.font).replace(/\\+ /g, ' '); l.nowrap = out.whiteSpace === 'nowrap'; });
     return out;
+  }
+  function migrateRecogLocale(settings) {
+    if (settings && settings.recog === 'zh-HK') settings.recog = 'yue-Hant-HK';
+  }
+  function migrateRecogInData(d) {
+    if (!d || !d.presets) return;
+    for (const p of Object.values(d.presets)) migrateRecogLocale(p && p.settings);
   }
 
   // ---- ストア -----------------------------------------------------------
@@ -149,6 +156,7 @@
         }
         d.defaultsRev = 2;
       }
+      migrateRecogInData(d);
       this.data = d;
       this.save();
     }
@@ -213,6 +221,7 @@
       }
       for (const [id, b] of Object.entries(BUILTIN)) if (!this.data.presets[id]) this.data.presets[id] = { name: b.name, settings: clone(b.settings), builtin: true, lastModified: null };
       if (!this.data.presets[this.data.current]) this.data.current = 'default';
+      migrateRecogInData(this.data);
       this.save();
       return this.get(this.data.current);
     }

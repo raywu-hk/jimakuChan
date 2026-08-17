@@ -22,6 +22,7 @@
   // 言語コード → リポジトリ内フォルダ名
   function langToDir(code) {
     if (!code) return null;
+    if (/^yue(-|$)/i.test(code)) return 'zh-HK';
     if (/^zh-(CN|TW|HK)$/i.test(code)) return code;
     return code.split('-')[0].toLowerCase();
   }

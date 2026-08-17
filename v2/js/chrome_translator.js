@@ -565,6 +565,7 @@ class ChromeTranslatorV2 {
             'zh-CN': 'zh',       // 中国語簡体字
             'zh-TW': 'zh-Hant',  // 中国語繁体字
             'zh-HK': 'zh-Hant',  // 香港語（繁体字として扱う）
+            'yue-Hant-HK': 'zh-Hant', // 音声認識の広東語ロケールを繁体字中国語へ
             'fr': 'fr',
             'fr-FR': 'fr',
             'it': 'it',
