@@ -34,7 +34,9 @@ evaluate(translatorSource);
 evaluate(presetsSource);
 evaluate(filterSource);
 
-assert.equal(window.JimakuPresets.DEFAULTS.recog, 'ja', 'Japanese should remain the default recognition language');
+assert.equal(window.JimakuPresets.DEFAULTS.recog, 'yue-Hant-HK', 'Cantonese should be the default recognition language');
+assert.equal(window.JimakuPresets.DEFAULTS.recogModel, 'local', 'TinyASR should be the default recognition model');
+assert.equal(window.JimakuPresets.DEFAULTS.autoStart, false, 'recognition should wait for the manual TinyASR model download');
 assert.equal(window.JimakuPresets.fromV1({ recog: 'zh-HK' }).recog, 'yue-Hant-HK', 'saved Hong Kong recognition must migrate to Cantonese locale');
 assert.equal(window.JimakuPresets.fromV1({ recog: 'ja' }).recog, 'ja', 'Japanese recognition must stay Japanese');
 assert.equal(window.chromeTranslator.normalizeLanguageCode('yue-Hant-HK'), 'yue', 'Chrome Translator source must use Cantonese');

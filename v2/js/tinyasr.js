@@ -64,8 +64,17 @@
     return Promise.all(responses.map(response => response.arrayBuffer()));
   }
 
-  function wordsText(words) {
-    return (words || []).map(word => String(word.text || '')).join('');
+  function wordsText(words, previousText = '') {
+    let text = '';
+    let previous = previousText;
+    for (const word of words || []) {
+      const part = String(word.text || '');
+      if (!part) continue;
+      if (previous && !word.join && !/\s$/.test(previous)) text += ' ';
+      text += part;
+      previous = part;
+    }
+    return text;
   }
 
   class TinyAsrRecognizer extends EventTarget {
@@ -268,10 +277,10 @@
       for (const event of events) {
         const previousText = this._currentText();
         if (event.type === 'commit') {
-          this._committedText += wordsText(event.words);
+          this._committedText += wordsText(event.words, this._committedText);
           this._partialText = '';
         }
-        else if (event.type === 'partial') this._partialText = wordsText(event.open) + wordsText(event.tail);
+        else if (event.type === 'partial') this._partialText = wordsText([...(event.open || []), ...(event.tail || [])], this._committedText);
         else if (event.type === 'replace') {
           this._committedText = wordsText(event.words);
           this._partialText = '';

@@ -1176,7 +1176,7 @@
     applyTheme(uiState.theme || 'light');
     $('#themeToggle').addEventListener('click', () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
 
-    // 自動開始（既定 ON）：ページを開いたらすぐ認識
+    // 自動開始：設定がオンならページを開いてすぐ認識
     if (S.autoStart !== false) setTimeout(() => startEngine(), 400);
 
     // OBS

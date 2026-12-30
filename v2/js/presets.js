@@ -19,7 +19,7 @@
 
   const DEFAULTS = {
     // 認識
-    recog: 'ja', recogModel: 'cloud', recogMode: 'restart', shortPause: 750, timer: 7000, bouyomi: false, autoStart: true,
+    recog: 'yue-Hant-HK', recogModel: 'local', recogMode: 'restart', shortPause: 750, timer: 7000, bouyomi: false, autoStart: false,
     wordBoost: '', wordBoostStrength: 5,
     // 翻訳
     trans: ['en', 'none', 'none'], translationMethod: 'chrome', gasKey: '',
@@ -87,6 +87,7 @@
     const out = {
       recog: s.recog === 'zh-HK' ? 'yue-Hant-HK' : (s.recog || 'ja'),
       recogModel: s.recog_model || 'cloud',
+      autoStart: s.autoStart === undefined ? true : s.autoStart === true || s.autoStart === 'true',
       shortPause: num(s.short_pause, 750),
       timer: s.timer === '' || s.timer === undefined ? 0 : num(s.timer, 7000),
       bouyomi: s.bouyomi === true || s.bouyomi === 'true',
@@ -120,6 +121,19 @@
     if (!d || !d.presets) return;
     for (const p of Object.values(d.presets)) migrateRecogLocale(p && p.settings);
   }
+  // rev4: 새 프로필은 TinyASR를 기본으로 쓰고, 기존 프로필의 암묵적 인식 기본값은 유지한다.
+  function migrateRecognitionDefaults(d, presetIds) {
+    if (d.defaultsRev >= 4) return;
+    for (const id of presetIds) {
+      const preset = d.presets[id];
+      if (!preset || typeof preset !== 'object') continue;
+      if (!preset.settings || typeof preset.settings !== 'object' || Array.isArray(preset.settings)) preset.settings = {};
+      if (preset.settings.recog === undefined) preset.settings.recog = 'ja';
+      if (preset.settings.recogModel === undefined) preset.settings.recogModel = 'cloud';
+      if (preset.settings.autoStart === undefined) preset.settings.autoStart = true;
+    }
+    d.defaultsRev = 4;
+  }
 
   // ---- ストア -----------------------------------------------------------
   class PresetStore {
@@ -142,6 +156,7 @@
           d.migratedFromV1 = true;
         }
       }
+      const presetIds = Object.keys(d.presets);
       // 組み込みプリセットの欠けを補う
       for (const [id, b] of Object.entries(BUILTIN)) {
         if (!d.presets[id]) d.presets[id] = { name: b.name, settings: clone(b.settings), builtin: true, lastModified: null };
@@ -168,6 +183,7 @@
         }
         d.defaultsRev = 3;
       }
+      migrateRecognitionDefaults(d, presetIds);
       migrateRecogInData(d);
       this.data = d;
       this.save();
@@ -231,8 +247,10 @@
       } else {
         throw new Error('unknown format');
       }
+      const importedPresetIds = Object.keys(this.data.presets);
       for (const [id, b] of Object.entries(BUILTIN)) if (!this.data.presets[id]) this.data.presets[id] = { name: b.name, settings: clone(b.settings), builtin: true, lastModified: null };
       if (!this.data.presets[this.data.current]) this.data.current = 'default';
+      migrateRecognitionDefaults(this.data, importedPresetIds);
       migrateRecogInData(this.data);
       this.save();
       return this.get(this.data.current);

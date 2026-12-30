@@ -196,3 +196,15 @@
 - [x] `test_live_trans.mjs` の plain-data snapshot を `structuredClone()` に置き換える
 - [x] `test_modern_js.mjs`，`test_live_trans.mjs`，変更した JavaScript の構文検査，`git diff --check` を実行する
 - [x] ルートで `legacy-scan . --json` を再実行し，適用可能な検出 0 件を確認する（実測のない性能改善は主張しない）
+
+## 今回の作業：TinyASR 英語字幕の単語間スペース（2026-12-30）
+- [x] TinyASR の固定 upstream `Word.join` 仕様に基づく回帰テストを追加し，修正前に `Speechtitleneedsspaces` と出力されることを確認する
+- [x] `commit`／`partial.open`／`partial.tail`／`replace` の境界でスペースと `join: true` を保ち，字幕表示・翻訳入力の動作を確認する
+- [x] TinyASR 認識テスト，言語コード検査，JavaScript 構文検査，`git diff --check` を実行する
+- [x] 実装で分かった再利用可能な `Word.join` の扱いを `.spec/KNOWLEDGE.md` に記録する
+
+## 今回の作業：TinyASR を新規プロファイルの既定にする（2026-12-30）
+- [x] Blocking first steps：新規ストア／リセットと既存プロファイルの明示値・旧実効既定値を検査する回帰テストを追加し，実装前に失敗を確認する
+- [x] Independent workstreams：n/a．既定値，保存データ移行，TinyASR ルーティングが同じ設定契約を共有するため，一つの直列作業として扱う
+- [x] Shared mutable state：既存プロファイルは `ja`／`cloud`／`autoStart: true` の旧実効値を含めて保持し，新規／リセットだけを `yue-Hant-HK`／`local`／`autoStart: false` にする一回限りの移行を実装・検証する
+- [x] Smallest safe decomposition：既存ルーティングと手動モデル取得を再利用し，プリセット既定値・回帰テスト・`v2/README.md` を更新して対象テスト，構文検査，`git diff --check` を実行する

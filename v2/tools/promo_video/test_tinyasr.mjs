@@ -4,6 +4,7 @@ import vm from 'node:vm';
 
 const source = await readFile(new URL('../../js/tinyasr.js', import.meta.url), 'utf8');
 const recognizerSource = await readFile(new URL('../../js/recognizer.js', import.meta.url), 'utf8');
+const presetsSource = await readFile(new URL('../../js/presets.js', import.meta.url), 'utf8');
 const i18nSource = await readFile(new URL('../../js/i18n.js', import.meta.url), 'utf8');
 const appSource = await readFile(new URL('../../js/app.js', import.meta.url), 'utf8');
 const indexSource = await readFile(new URL('../../index.html', import.meta.url), 'utf8');
@@ -62,6 +63,65 @@ const savedMode = { lang: 'yue-Hant-HK', processLocally: true, mode: 'restart' }
 assert.equal(TinyAsrRecognizer.supportsSessionMode(savedMode), false);
 assert.equal(savedMode.mode, 'restart', 'checking TinyASR mode support should not change the saved setting');
 assert.equal(TinyAsrRecognizer.modelLanguage('yue-Hant-HK'), 'yue');
+
+function makePresetStore(values = {}) {
+  const entries = new Map(Object.entries(values));
+  const localStorage = {
+    getItem: key => entries.get(key) ?? null,
+    setItem: (key, value) => entries.set(key, String(value)),
+    removeItem: key => entries.delete(key),
+  };
+  const presetWindow = {};
+  vm.runInNewContext(presetsSource, { window: presetWindow, localStorage, structuredClone });
+  return { store: new presetWindow.JimakuPresets.PresetStore(), localStorage };
+}
+
+const freshPresets = makePresetStore();
+const freshSettings = freshPresets.store.get('default');
+assert.deepEqual([freshSettings.recog, freshSettings.recogModel, freshSettings.autoStart], ['yue-Hant-HK', 'local', false], 'fresh profiles should default to local Cantonese without auto-start');
+assert.equal(TinyAsrRecognizer.usesTinyAsr({ lang: freshSettings.recog, processLocally: freshSettings.recogModel === 'local' }), true, 'fresh default settings should select TinyASR');
+freshPresets.store.update({ recog: 'en-US', recogModel: 'cloud', autoStart: true });
+const resetSettings = freshPresets.store.reset();
+assert.deepEqual([resetSettings.recog, resetSettings.recogModel, resetSettings.autoStart], ['yue-Hant-HK', 'local', false], 'reset profiles should use the TinyASR default');
+
+const oldPresetData = {
+  presets: {
+    default: { name: 'Standard', settings: {} },
+    custom1: { name: 'Saved choices', settings: { recog: 'en-US', recogModel: 'local', autoStart: false } },
+    custom2: { name: 'Implicit old defaults' },
+  },
+  current: 'default',
+  defaultsRev: 3,
+};
+const upgradedPresets = makePresetStore({ jimakuChan_v2_presets: JSON.stringify(oldPresetData) });
+const upgradedDefault = upgradedPresets.store.get('default');
+assert.deepEqual([upgradedDefault.recog, upgradedDefault.recogModel, upgradedDefault.autoStart], ['ja', 'cloud', true], 'existing profiles should retain old effective defaults');
+const upgradedCustom = upgradedPresets.store.get('custom1');
+assert.deepEqual([upgradedCustom.recog, upgradedCustom.recogModel, upgradedCustom.autoStart], ['en-US', 'local', false], 'existing explicit recognition settings should stay unchanged');
+const upgradedImplicit = upgradedPresets.store.get('custom2');
+assert.deepEqual([upgradedImplicit.recog, upgradedImplicit.recogModel, upgradedImplicit.autoStart], ['ja', 'cloud', true], 'profiles without a settings object should retain old effective defaults');
+const migratedSnapshot = upgradedPresets.localStorage.getItem('jimakuChan_v2_presets');
+const reloadedPresets = makePresetStore({ jimakuChan_v2_presets: migratedSnapshot });
+assert.deepEqual(
+  [reloadedPresets.store.get('default').recog, reloadedPresets.store.get('default').recogModel, reloadedPresets.store.get('default').autoStart],
+  ['ja', 'cloud', true],
+  'recognition default migration should be idempotent',
+);
+const importedPresets = makePresetStore();
+importedPresets.store.importJSON(JSON.stringify({ app: 'jimakuChan', version: 'old', data: oldPresetData }));
+const importedSettings = importedPresets.store.get('default');
+assert.deepEqual([importedSettings.recog, importedSettings.recogModel, importedSettings.autoStart], ['ja', 'cloud', true], 'imported old profiles should retain old effective defaults');
+const legacyPresets = makePresetStore({
+  jimakuChan_presets: JSON.stringify({ default: { name: 'Legacy', settings: {} } }),
+  selectedPreset: 'default',
+});
+const legacySettings = legacyPresets.store.get('default');
+assert.deepEqual([legacySettings.recog, legacySettings.recogModel, legacySettings.autoStart], ['ja', 'cloud', true], 'v1 migration should retain old effective defaults');
+const legacySingleConfig = makePresetStore();
+legacySingleConfig.store.importJSON(JSON.stringify({ recog: 'ja', size1: 25 }));
+const legacySingleSettings = legacySingleConfig.store.get('default');
+assert.deepEqual([legacySingleSettings.recog, legacySingleSettings.recogModel, legacySingleSettings.autoStart], ['ja', 'cloud', true], 'single v1 config imports should retain old effective defaults');
+
 let externalTrackStops = 0;
 const externalTrack = { stop() { externalTrackStops++; } };
 const sharedInput = new TinyAsrRecognizer({ audioTrack: externalTrack });
@@ -149,8 +209,10 @@ assert.deepEqual(sessionButtons.map(button => button.on), [true, false]);
 
 const interimHandler = appSource.match(/function onInterim\(text(?:, tinyAsr = false)?\) \{[\s\S]*?\n  \}/);
 const finalHandler = appSource.match(/async function onFinal\(text, detail = \{\}(?:, tinyAsr = false)?\) \{[\s\S]*?\n  \}/);
+const tidyFunction = appSource.match(/const CJK = .*;\n  const RE_CJK_SPACE = .*;\n  const RE_CJK_SPACE_EDGE = .*;\n  function tidy\(text\) \{[\s\S]*?\n  \}/);
 assert.ok(interimHandler, 'subtitle interim handler should exist');
 assert.ok(finalHandler, 'subtitle final handler should exist');
+assert.ok(tidyFunction, 'recognition text cleanup should exist');
 assert.match(appSource, /if \(tinyAsr && engine\.mic && engine\.mic\.track\) opts\.audioTrack = engine\.mic\.outTrack \|\| engine\.mic\.track;/, 'TinyASR should receive the selected and processed mic track');
 const subtitleCalls = [];
 const translationInputs = [];
@@ -173,7 +235,7 @@ const subtitleContext = {
   endWelcome() {}, showLine: (...args) => subtitleCalls.push(args),
   startSpeechTimer() {}, setPill() {}, startTransTimer() {}, updateTransCount() {},
 };
-vm.runInNewContext(`let utteranceSeq = 0;\n${interimHandler[0]}\n${finalHandler[0]}`, subtitleContext);
+vm.runInNewContext(`let utteranceSeq = 0;\n${tidyFunction[0]}\n${interimHandler[0]}\n${finalHandler[0]}`, subtitleContext);
 subtitleContext.onInterim('途中結果.', true);
 assert.equal(subtitleCalls.at(-1)[2], '途中結果', 'TinyASR source subtitles should hide a trailing period');
 subtitleContext.onInterim('TinyASR v1.2.', true);
@@ -195,12 +257,44 @@ const finals = [];
 recognizer.addEventListener('interim', event => interim.push(event.detail.text));
 recognizer.addEventListener('final', event => finals.push(event.detail.text));
 recognizer._handleEvents([
-  { type: 'partial', open: [{ text: '廣東' }], tail: [{ text: '話' }] },
+  { type: 'partial', open: [{ text: '廣東', join: true }], tail: [{ text: '話', join: true }] },
   { type: 'commit', words: [{ text: '你好' }] },
   { type: 'eou', p: 0.9 },
 ]);
 assert.deepEqual(interim, ['廣東話', '你好']);
 assert.deepEqual(finals, ['你好'], 'end-of-turn events should produce final text');
+
+const spacedRecognizer = new TinyAsrRecognizer({ shortPause: 0 });
+const spacingFinals = [];
+context.window.JimakuRecognizer.bindResultEvents(spacedRecognizer, {
+  onInterim: detail => subtitleContext.onInterim(detail.text, true),
+  onFinal: detail => spacingFinals.push(subtitleContext.onFinal(detail.text, detail, true)),
+});
+spacedRecognizer._handleEvents([
+  { type: 'commit', words: [{ text: 'Speech', join: false }] },
+  { type: 'partial', open: [{ text: 'title', join: false }, { text: 'needs', join: false }], tail: [{ text: 'spaces', join: false }] },
+]);
+assert.equal(subtitleCalls.at(-1)[2], 'Speech title needs spaces', 'TinyASR interim subtitles should keep spaces across committed and partial word groups');
+spacedRecognizer._handleEvents([{ type: 'eou', p: 0.9 }]);
+await Promise.all(spacingFinals);
+assert.deepEqual(subtitleCalls.filter(call => call[0] === 0).at(-1).slice(0, 2), [0, 'Speech title needs spaces']);
+assert.equal(translationInputs.at(-1), 'Speech title needs spaces', 'TinyASR translation input should keep English word spaces');
+
+const joinedRecognizer = new TinyAsrRecognizer({ shortPause: 0 });
+const joinedWords = [];
+joinedRecognizer.addEventListener('interim', event => joinedWords.push(event.detail.text));
+joinedRecognizer._handleEvents([{ type: 'partial', open: [
+  { text: 'Hello', join: false }, { text: ',', join: true }, { text: 'world', join: false },
+], tail: [] }]);
+joinedRecognizer._handleEvents([{ type: 'partial', open: [{ text: '廣', join: true }, { text: '東', join: true }], tail: [] }]);
+assert.deepEqual(joinedWords, ['Hello, world', '廣東'], 'TinyASR join=true should suppress only the space before that word');
+
+spacedRecognizer._handleEvents([{ type: 'replace', words: [
+  { text: 'Speech', join: false }, { text: 'title', join: false }, { text: 'needs', join: false }, { text: 'spacing', join: false },
+] }]);
+await Promise.all(spacingFinals);
+assert.deepEqual(subtitleCalls.filter(call => call[0] === 0).at(-1).slice(0, 2), [0, 'Speech title needs spacing'], 'TinyASR replacement subtitles should keep word spaces');
+assert.equal(translationInputs.at(-1), 'Speech title needs spacing', 'TinyASR replacement text sent to translation should keep word spaces');
 
 const eouBoundaries = new TinyAsrRecognizer({ shortPause: 0 });
 const boundaryEvents = [];
@@ -308,4 +402,4 @@ assert.equal(trackStopped, 1);
 assert.equal(contextClosed, 1);
 assert.equal(workerTerminated, 1);
 
-console.log('TinyASR routing, session labels, subtitle punctuation, cache busting, EOU boundaries, pause timing, event propagation, and cleanup passed.');
+console.log('TinyASR routing, session labels, subtitle punctuation, word spacing, cache busting, EOU boundaries, pause timing, event propagation, and cleanup passed.');

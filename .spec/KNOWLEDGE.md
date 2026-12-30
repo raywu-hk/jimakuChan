@@ -95,3 +95,10 @@
 
 ## 2026-12-30 DOM clear 回帰検査
 - Trusted Types 制約を模擬する clear テストでは，空文字の `innerHTML` 代入も拒否する．最初の clear が例外で止まると後続箇所を実行しないため，複数の clear site は個別に実行して検査する．
+
+## 2026-12-30 TinyASR 単語間スペース
+- 固定 TinyASR revision の `Word.join: true` は，その語の前にスペースを入れない指定．worker は JSON の word object をそのまま転送するため，adapter は `join` を使い，`commit` と `partial` の境界も含めて文字列を組み立てる．
+
+## 2026-12-30 TinyASR 新規プロファイル既定値
+- 既定値を変えるときは，保存済みプロファイルのキー欠落も旧版の実効値として扱う．プリセットを補う前に旧保存 ID を記録し，一回限りの revision 移行で旧値を明示してから新しい `DEFAULTS` を適用する．
+- v1 変換では，旧設定に保存されなかった値も当時の実効既定値へ変換する．このアプリでは v1 の `autoStart` 欠落は `true` だったため，新既定 `false` を漏れなく適用してしまわないよう変換時に補う．

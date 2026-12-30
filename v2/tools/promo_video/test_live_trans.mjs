@@ -10,6 +10,13 @@ await ctx.addInitScript(() => { try { localStorage.clear(); } catch (e) {} });
 const p = await ctx.newPage();
 const errs = []; p.on('pageerror', e => errs.push('PAGEERR: ' + e.message));
 await p.goto(root + 'index.html'); await p.waitForTimeout(1500);
+// このテストは偽 Web Speech を使うため，TinyASR の新しい既定ではなくクラウド Web Speech を明示する
+await p.evaluate(() => {
+  const settings = window.jimakuApp.S;
+  settings.recog = 'ja';
+  settings.recogModel = 'cloud';
+  window.jimakuApp.store.update(settings);
+});
 
 let fails = 0;
 const check = (name, ok, info = '') => { console.log((ok ? 'PASS ' : 'FAIL ') + name + (info ? '  ' + info : '')); if (!ok) fails++; };

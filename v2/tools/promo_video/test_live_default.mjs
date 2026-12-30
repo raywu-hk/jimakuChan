@@ -1,4 +1,4 @@
-// 回帰テスト：逐次翻訳の既定オン（defaultsRev 3）．既存利用者の保存値も一度だけオンにそろえ，その後のオフは尊重する
+// 回帰テスト：逐次翻訳の既定オン（defaultsRev 3）と認識既定の revision 4．既存利用者の保存値も一度だけオンにそろえ，その後のオフは尊重する
 //   node test_live_default.mjs   （サーバー不要・file:// で開く）
 import { chromium } from 'playwright';
 const root = new URL('../../', import.meta.url).href;
@@ -15,6 +15,8 @@ const stored = () => p.evaluate(() => JSON.parse(localStorage.getItem('jimakuCha
 
 // 1. 初めての利用者
 await open();
+const recognitionDefault = await p.evaluate(() => ({ recog: window.jimakuApp.S.recog, model: window.jimakuApp.S.recogModel, autoStart: window.jimakuApp.S.autoStart, running: window.jimakuApp.engine.running }));
+check('1 新規：TinyASR を選び，認識は自動開始しない', recognitionDefault.recog === 'yue-Hant-HK' && recognitionDefault.model === 'local' && recognitionDefault.autoStart === false && recognitionDefault.running === false, JSON.stringify(recognitionDefault));
 let v = await live(); check('1 新規：オン', v.S === true && v.box === true, JSON.stringify(v));
 
 // 2. 既存利用者（rev2・色々設定済み・transLive:false が保存されている／キーが無いプリセットもある）
@@ -33,7 +35,7 @@ check('2 既存：更新後はオン', v.S === true && v.box === true, JSON.stri
 check('2 既存：他のプリセットもオン', d.presets.mine.settings.transLive === true && d.presets.default.settings.transLive === true);
 check('2 既存：キーの無いプリセットは既定（オン）で読める', await p.evaluate(() => new JimakuPresets.PresetStore().get('old').transLive) === true);
 check('2 既存：ほかの設定は変わらない', d.presets.default.settings.transLiveInterval === 2000 && d.presets.default.settings.fontSize === 77);
-check('2 既存：defaultsRev=3', d.defaultsRev === 3);
+check('2 既存：defaultsRev=4', d.defaultsRev === 4);
 
 // 3. その後に利用者がオフにしたら，再読み込みしてもオフのまま
 await p.evaluate(() => { const el = document.querySelector('[data-bind="transLive"]'); if (el.checked) el.click(); });
