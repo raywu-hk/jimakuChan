@@ -369,6 +369,80 @@ assert.deepEqual(boundaryEvents, [
   ['interim', '第二句'], ['final', '第二句'],
 ], 'each EOU should finalize one subtitle, and the next speech should start independently');
 
+const sentenceRecognizer = new TinyAsrRecognizer({ shortPause: 0 });
+const sentenceFlow = [];
+const sentencePromises = [];
+const sentenceTranslationStart = translationInputs.length;
+context.window.JimakuRecognizer.bindResultEvents(sentenceRecognizer, {
+  onInterim: detail => { sentenceFlow.push(['interim', detail.text]); subtitleContext.onInterim(detail.text, true); },
+  onFinal: detail => {
+    sentenceFlow.push(['final', detail.text]);
+    sentencePromises.push(subtitleContext.onFinal(detail.text, detail, true));
+  },
+});
+sentenceRecognizer._handleEvents([
+  { type: 'commit', words: [{ text: '第一句。' }] },
+  { type: 'partial', open: [{ text: '第二句' }], tail: [] },
+]);
+sentenceRecognizer._handleEvents([{ type: 'eou', p: 0.9 }]);
+await Promise.all(sentencePromises);
+assert.deepEqual(sentenceFlow.filter(([type]) => type === 'final'), [
+  ['final', '第一句。'], ['final', '第二句'],
+], 'committed Japanese full stops should finalize separate subtitles');
+assert.deepEqual(translationInputs.slice(sentenceTranslationStart), ['第一句。', '第二句'], 'each sentence should reach translation separately');
+
+const replayRecognizer = new TinyAsrRecognizer({ shortPause: 0 });
+const replayEvents = [];
+replayRecognizer.addEventListener('interim', event => replayEvents.push(['interim', event.detail.text]));
+replayRecognizer.addEventListener('final', event => replayEvents.push(['final', event.detail.text]));
+replayRecognizer._handleEvents([{ type: 'partial', open: [{ text: '第一句' }], tail: [] }]);
+replayRecognizer._handleEvents([{ type: 'eou', p: 0.9 }]);
+replayRecognizer._handleEvents([{ type: 'partial', open: [{ text: '第一句！' }], tail: [] }]);
+replayRecognizer._handleEvents([
+  { type: 'commit', words: [{ text: '第一句！' }] },
+  { type: 'partial', open: [{ text: '第二句' }], tail: [] },
+]);
+replayRecognizer._handleEvents([{ type: 'eou', p: 0.9 }]);
+replayRecognizer._handleEvents([{ type: 'commit', words: [{ text: '第二句。' }] }]);
+assert.deepEqual(replayEvents.filter(([type]) => type === 'final'), [
+  ['final', '第一句'], ['final', '第二句'],
+], 'post-EOU partial and commit replays must not merge a prior sentence into the next final');
+assert.deepEqual(replayEvents.filter(([type]) => type === 'interim'), [
+  ['interim', '第一句'], ['interim', '第二句'],
+], 'post-EOU replay must not reopen an already finalized sentence');
+
+const replayWithNextRecognizer = new TinyAsrRecognizer({ shortPause: 0 });
+const replayWithNextEvents = [];
+replayWithNextRecognizer.addEventListener('interim', event => replayWithNextEvents.push(['interim', event.detail.text]));
+replayWithNextRecognizer.addEventListener('final', event => replayWithNextEvents.push(['final', event.detail.text]));
+replayWithNextRecognizer._handleEvents([{ type: 'partial', open: [{ text: '第一句。' }], tail: [] }]);
+replayWithNextRecognizer._handleEvents([{ type: 'eou', p: 0.9 }]);
+replayWithNextRecognizer._handleEvents([{ type: 'commit', words: [{ text: '第一句。第二句' }] }]);
+replayWithNextRecognizer._handleEvents([{ type: 'eou', p: 0.9 }]);
+assert.deepEqual(replayWithNextEvents.filter(([type]) => type === 'final'), [
+  ['final', '第一句。'], ['final', '第二句'],
+], 'a commit containing an EOU-finalized sentence and its continuation should retain only the continuation');
+
+const punctuationRecognizer = new TinyAsrRecognizer({ shortPause: 0 });
+const punctuationEvents = [];
+punctuationRecognizer.addEventListener('interim', event => punctuationEvents.push(['interim', event.detail.text]));
+punctuationRecognizer.addEventListener('final', event => punctuationEvents.push(['final', event.detail.text]));
+punctuationRecognizer._handleEvents([{ type: 'commit', words: [{ text: '第一句？！第二句。第三句、第四句' }] }]);
+assert.deepEqual(punctuationEvents, [
+  ['final', '第一句？！'], ['final', '第二句。'], ['interim', '第三句、第四句'],
+], 'full-width sentence endings should split, repeated endings should stay together, and 、 should not split');
+
+const incrementalRecognizer = new TinyAsrRecognizer({ shortPause: 0 });
+const incrementalEvents = [];
+incrementalRecognizer.addEventListener('interim', event => incrementalEvents.push(['interim', event.detail.text]));
+incrementalRecognizer.addEventListener('final', event => incrementalEvents.push(['final', event.detail.text]));
+incrementalRecognizer._handleEvents([{ type: 'commit', words: [{ text: '第一' }] }]);
+incrementalRecognizer._handleEvents([{ type: 'commit', words: [{ text: '句。', join: true }] }]);
+incrementalRecognizer._handleEvents([{ type: 'partial', open: [{ text: '第二句' }], tail: [] }]);
+assert.deepEqual(incrementalEvents, [
+  ['interim', '第一'], ['final', '第一句。'], ['interim', '第二句'],
+], 'punctuation should split accumulated incremental commits without dropping earlier words');
+
 const fallbackRecognizer = new TinyAsrRecognizer({ shortPause: freshSettings.shortPause });
 const fallbackFinals = [];
 fallbackRecognizer.addEventListener('final', event => fallbackFinals.push({ ...event.detail }));

@@ -246,3 +246,11 @@
 - [x] 逐次翻訳／TinyASR 対象テスト，JavaScript 構文検査，`git diff --check` を実行する
 - [x] Modern Web Guidance の字幕／動きに関する検索を行い，reduced-motion 未対応を別件として記録する
 - [x] `.spec/KNOWLEDGE.md` と `.agent/memory/MEMORY.md` を更新し，差分を確認して `commit` と `push` を行う
+
+## 今回の作業：TinyASR の句点・感嘆符・疑問符による文境界（2026-12-30）
+- [x] upstream 順の EOU／partial／commit replay と文末記号後の次文を再現する回帰を追加し，修正前に一つの長い final になることを確認する
+- [x] `。`／`！`／`？` を含む確定 commit を文ごとに final 化し，連続文末記号を一文として扱い，残余テキストを次の interim として保つ
+- [x] EOU 後の同じ文の partial／commit replay を抑止し，字幕・翻訳に各文が一度だけ届くことを確認する
+- [x] `、`，複数文末記号，finish-time replace，他認識方式の既存動作を確認する
+- [x] TinyASR／逐次翻訳テスト，JavaScript 構文検査，`git diff --check` を実行する
+- [x] `.spec/KNOWLEDGE.md` と `.agent/memory/MEMORY.md` に再利用可能な upstream event 順を記録する

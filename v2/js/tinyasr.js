@@ -96,6 +96,7 @@
       this._silence = null;
       this._committedText = '';
       this._partialText = '';
+      this._pendingFinalReplay = '';
       this._pauseTimer = null;
       this._ending = false;
       this._stopPromise = Promise.resolve();
@@ -277,10 +278,17 @@
       for (const event of events) {
         const previousText = this._currentText();
         if (event.type === 'commit') {
-          this._committedText += wordsText(event.words, this._committedText);
-          this._partialText = '';
+          const replay = this._consumeFinalReplay(wordsText(event.words, this._committedText), true);
+          if (!replay.replayed || replay.text) {
+            this._committedText += replay.text;
+            this._partialText = '';
+          }
+          this._committedText = this._emitPunctuatedFinals(this._committedText);
         }
-        else if (event.type === 'partial') this._partialText = wordsText([...(event.open || []), ...(event.tail || [])], this._committedText);
+        else if (event.type === 'partial') {
+          const replay = this._consumeFinalReplay(wordsText([...(event.open || []), ...(event.tail || [])], this._committedText));
+          this._partialText = replay.text;
+        }
         else if (event.type === 'replace') {
           this._committedText = wordsText(event.words);
           this._partialText = '';
@@ -294,7 +302,10 @@
           if (event.p > 0.5) {
             const text = this._currentText().trim();
             this._clearPauseTimer();
-            if (text) this._emit('final', { text });
+            if (text) {
+              this._pendingFinalReplay = text;
+              this._emitPunctuatedFinals(text, true);
+            }
             this._committedText = this._partialText = '';
           }
           continue;
@@ -309,6 +320,44 @@
 
     _currentText() { return this._committedText + this._partialText; }
 
+    _consumeFinalReplay(text, commit = false) {
+      if (!this._pendingFinalReplay || !text) return { text, replayed: false };
+      const expected = this._pendingFinalReplay.trim();
+      const incoming = text.trim();
+      const withoutSentenceEnd = value => value.replace(/[。！？]+$/u, '').trim();
+      const expectedCore = withoutSentenceEnd(expected);
+      const incomingCore = withoutSentenceEnd(incoming);
+      if (incomingCore === expectedCore) {
+        if (commit) this._pendingFinalReplay = '';
+        return { text: '', replayed: true };
+      }
+      if (incoming.startsWith(expected) && (/[。！？]$/u.test(expected) || /^[。！？\s]/u.test(incoming.slice(expected.length)))) {
+        if (commit) this._pendingFinalReplay = '';
+        return { text: incoming.slice(expected.length).replace(/^[。！？\s]+/u, '').trimStart(), replayed: true };
+      }
+      if (expectedCore.startsWith(incomingCore) && incomingCore) {
+        if (commit) this._pendingFinalReplay = expected.slice(incoming.length).trimStart();
+        return { text: '', replayed: true };
+      }
+      this._pendingFinalReplay = '';
+      return { text, replayed: false };
+    }
+
+    _emitPunctuatedFinals(text, includeRemainder = false, detail = {}) {
+      let remaining = text;
+      let match = remaining.match(/[。！？]+/u);
+      if (match) this._clearPauseTimer();
+      while (match) {
+        const boundary = match.index + match[0].length;
+        const sentence = remaining.slice(0, boundary).trim();
+        if (sentence) this._emit('final', { ...detail, text: sentence });
+        remaining = remaining.slice(boundary).trimStart();
+        match = remaining.match(/[。！？]+/u);
+      }
+      if (includeRemainder && remaining.trim()) this._emit('final', { ...detail, text: remaining.trim() });
+      return remaining;
+    }
+
     _schedulePause(text) {
       this._clearPauseTimer();
       if (!(this.shortPause > 0) || !text.trim()) return;
@@ -316,7 +365,8 @@
         this._pauseTimer = null;
         const finalText = this._currentText().trim();
         if (!finalText) return;
-        this._emit('final', { text: finalText, soft: true, reason: 'shortPause' });
+        this._pendingFinalReplay = finalText;
+        this._emitPunctuatedFinals(finalText, true, { soft: true, reason: 'shortPause' });
         this._committedText = this._partialText = '';
       }, this.shortPause);
     }
@@ -335,6 +385,7 @@
 
     _cleanup() {
       this._clearPauseTimer();
+      this._pendingFinalReplay = '';
       global.clearTimeout(this._readyTimer);
       global.clearTimeout(this._stopTimer);
       if (this._readyReject) this._readyReject(new Error('TinyASR startup cancelled.'));

@@ -122,3 +122,7 @@
 ## 2026-12-30 翻訳字幕の確定時ちらつき
 - `engine.shown[slot].interim` が空でないときは翻訳 interim が表示中である．final は本文を置き換えるが出現アニメーションを再生しない．空行への新しい final では既存の出現アニメーションを維持する．
 - Modern Web Guidance の検索に専用の live-caption guide はなかった．Motion guide は reduced-motion への対応を求めるが，現在の `v2/css/overlay.css` には `prefers-reduced-motion` override がない．これは確定時ちらつきとは別の UI 課題である．
+
+## 2026-12-30 TinyASR の文末境界
+- TinyASR の `commit` は累積 transcript ではなく逐次追加のため，`wordsText` の出力を既存 accumulator に連結する．`。`／`！`／`？` で確定し，連続する文末記号は同じ文に残す．
+- upstream は高信頼 EOU の後に同じ文を partial／commit で再送することがある．確定済み prefix のみ除いて後続文を残し，重複 final／translation を防ぐ．`、` は文境界にしない．

@@ -352,3 +352,20 @@
 - `test_live_trans.mjs` と関連する TinyASR テスト，変更した JavaScript の構文検査，`git diff --check` を実行する．`.spec/TODO.md` のタスク分解についてユーザー承認を得てから実装し，既存の未追跡 `.idea/` を保持する．
 - Modern Web Guidance の字幕／動きに関する検索結果を確認する．既存 overlay に reduced-motion 対応がない点は別件として記録し，この変更では CSS アニメーション方針を変えない．
 - 検証後に差分を確認して `addCantoneseSupport` を `commit` し，`origin/addCantoneseSupport` へ `push` する．
+
+## 今回の作業仕様：TinyASR の句点・感嘆符・疑問符による文境界（2026-12-30）
+
+### 目的
+- TinyASR の連続認識で，文末記号 `。`／`！`／`？` を含む文が次の文と一つの長い字幕・翻訳に結合されないようにする．
+
+### 対象と要件
+- TinyASR の確定 `commit` に `。`，`！`，`？` のいずれかが含まれる場合，連続する終端記号を含めてその文を直ちに独立した `final` として出す．一つの commit に複数の文末記号がある場合は，文末ごとに final を出し，末尾の未完全文は次の interim とする．文末記号は final の本文に保持する．
+- `。`／`！`／`？` より後の文字が同じイベント列または後続 partial にある場合，その文字だけを次の字幕として扱う．その後の EOU は残った文だけを確定し，すでに確定した文を再度出さない．
+- TinyASR が高信頼 EOU で先に文を確定した後，同じ文を含む upstream commit／partial replay が届いても，その文を再表示・再確定したり，次の文へ連結したりしない．新しい文の文字は維持する．
+- `shortPause` の EOU 優先・fallback 意味，finish-time `replace` の既存契約，字幕タイマー，既存 punctuation normalization は変更しない．TinyASR 以外の認識方式とその句読点処理は変更しない．既存 asset URL に cache query を追加しない．
+
+### 検証・完了条件
+- 修正前に，EOU → 同一文の partial／commit replay → 次の文 → EOU の upstream 順イベントを対象に回帰テストを追加して失敗を確認する．修正後は最終字幕が前の文と次の文の二つに分かれ，それぞれ一回だけ確定することを確認する．
+- commit に `第一句。` と後続 `第二句` が届く経路，`。`／`！`／`？` と連続文末記号，残余 interim，字幕と翻訳へ届く final をテストする．`、` は境界にしない．Web Speech の句読点を含む文面は従来どおりにする．
+- TinyASR 対象テスト，既存の逐次翻訳テスト，変更した JavaScript の構文検査，`git diff --check` を実行する．Modern Web Guidance の汎用 JavaScript 指針に sentence segmentation 固有の規則がないため，認識イベント契約を根拠に実装する．
+- `.spec/TODO.md` のタスク分解についてユーザー承認を得てから実装し，既存の未追跡 `.idea/` を保持する．
