@@ -41,7 +41,7 @@
     interimLeft: ' << ', interimRight: ' >>',
     keepHeight: false,
   };
-  let cfg = JSON.parse(JSON.stringify(DEFAULT));
+  let cfg = structuredClone(DEFAULT);
   let lastCfgKey = null;                    // 直前に適用した設定（ts を除く JSON）．同一なら再適用しない（fade-out 中の再描画を避ける）
   const STORE_KEY = 'jimakuChan_v2_overlayConfig';
   const cfgKey = c => { try { return JSON.stringify(Object.assign({}, c || {}, { ts: 0 })); } catch (e) { return String(Math.random()); } };
@@ -144,7 +144,7 @@
     if (!animate && plain === (txt.dataset.text || '') && line.classList.contains('is-empty') === !plain && !line.classList.contains('fade-out')) return;
     line.classList.remove('fade-out');
     if (!plain) {
-      txt.innerHTML = ''; txt.dataset.text = '';
+      txt.replaceChildren(); txt.dataset.text = '';
       line.classList.add('is-empty');
       return;
     }
@@ -205,8 +205,13 @@
   // （OBS でブラウザソースを再読み込みしても最新の設定で表示されるように）
   const cfgParam = params.get('cfg');
   let urlCfg = null, savedCfg = null;
+  function decodeBase64UrlJson(value) {
+    const binary = atob(value.replace(/-/g, '+').replace(/_/g, '/'));
+    const bytes = Uint8Array.from(binary, char => char.charCodeAt(0));
+    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  }
   if (cfgParam) {
-    try { urlCfg = JSON.parse(decodeURIComponent(escape(atob(cfgParam.replace(/-/g, '+').replace(/_/g, '/'))))); }
+    try { urlCfg = decodeBase64UrlJson(cfgParam); }
     catch (e) { console.warn('cfg parse error', e); }
   }
   try { const saved = localStorage.getItem(STORE_KEY); savedCfg = saved ? JSON.parse(saved) : null; } catch (e) {}

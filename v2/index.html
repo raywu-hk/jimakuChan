@@ -86,7 +86,7 @@
           <label data-i18n="lRecogLang">認識する言語</label>
           <select data-bind="recog" data-restart="1"><!-- 選択肢は app.js（RECOG_LANGS）で生成 --></select>
           <label data-i18n="lShortPause">文の区切り</label>
-          <div class="row" style="margin:0"><input type="number" class="sm" data-bind="shortPause" min="0" step="50" data-restart="1"> <span class="hint" data-i18n="msShortPause">ミリ秒 黙ったら確定（500:すぐ / 750:普通 / 1000:つなぐ，0=自動）</span></div>
+          <div class="row" style="margin:0"><input type="number" class="sm" data-bind="shortPause" min="0" step="50" data-restart="1"> <span class="hint" data-i18n="msShortPause">ミリ秒 黙ったら確定（500:すぐ / 750:普通 / 1000:つなぐ，0=自動）</span><span class="hint" id="tinyAsrPauseStatus" hidden data-i18n="tinyAsrPauseHint">TinyASR：EOUで即時確定。この値はEOUがない場合の待機時間（0=待機なし）</span></div>
           <label data-i18n="lTimer">消すまで</label>
           <div class="row" style="margin:0"><input type="number" class="sm" data-bind="timer" min="0" step="500"> <span class="hint" data-i18n="msTimer">ミリ秒（0=消さない）</span></div>
           <label data-i18n="lAutoStart">自動開始</label>
@@ -100,6 +100,7 @@
             <label data-i18n="lRecogMode">認識セッション</label>
             <div class="row" style="margin:0">
               <div class="seg pinky" data-seg="recogMode"><button data-val="restart" data-i18n="modeRestart">文ごとに再起動（速い・従来）</button><button data-val="continuous" data-i18n="modeCont">連続（頭が切れにくい・確定は遅め）</button></div>
+              <span class="hint" id="recogModeStatus" hidden data-i18n="tinyAsrModeUnsupported">TinyASR は常時ストリーミングで動くため，この設定は使いません（保存値は保持）</span>
             </div>
             <label data-i18n="lRecogModel">認識モデル</label>
             <div class="row" style="margin:0">
@@ -338,6 +339,7 @@
 <script src="./js/chrome_translator.js"></script>
 <script src="./js/filter.js"></script>
 <script src="./js/recognizer.js"></script>
+<script src="./js/tinyasr.js"></script>
 <script src="./js/translator.js"></script>
 <script src="./js/obs.js"></script>
 <script src="./js/presets.js"></script>

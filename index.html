@@ -1670,7 +1670,7 @@ window.addEventListener('DOMContentLoaded', function() {
             const selector = document.getElementById(selectorId);
             if (selector) {
                 // 既存のオプションをクリア
-                selector.innerHTML = '';
+                selector.replaceChildren();
                 
                 // デフォルトオプションを追加
                 const defaultOption = document.createElement('option');

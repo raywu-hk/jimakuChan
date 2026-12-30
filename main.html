@@ -145,30 +145,26 @@
     <script>
 
         // URLパラメータ取得用関数 ---------------------------
+        const pageParams = new URLSearchParams(window.location.search);
         function getParam(name, url) {
-            if (!url) url = window.location.href;
-            name = name.replace(/[\[\]]/g, "\\$&");
-            var regex = new RegExp("[?&]" + name + "(=([^&]*)|&|$)"),
-                results = regex.exec(url);
-            if (!results) return null;
-            if (!results[2]) return '';
-            return decodeURIComponent(results[2].replace(/\+/g, " "));
+            const params = url ? new URL(url, window.location.href).searchParams : pageParams;
+            return params.get(name);
         }
 
         // 一定時間変化がなかったら消す ------------------------------------
         var fn_del = function() {
-            document.getElementById('speech_text-imb').innerHTML = '';
-            document.getElementById('speech_text-bg').innerHTML = '';
-            document.getElementById('speech_text-fg').innerHTML = '';
-            document.getElementById('trans_text-imb').innerHTML = '';
-            document.getElementById('trans_text-bg').innerHTML = '';
-            document.getElementById('trans_text-fg').innerHTML = '';
-            document.getElementById('trans_text2-imb').innerHTML = '';
-            document.getElementById('trans_text2-bg').innerHTML = '';
-            document.getElementById('trans_text2-fg').innerHTML = '';
-            document.getElementById('trans_text3-imb').innerHTML = '';
-            document.getElementById('trans_text3-bg').innerHTML = '';
-            document.getElementById('trans_text3-fg').innerHTML = '';
+            document.getElementById('speech_text-imb').replaceChildren();
+            document.getElementById('speech_text-bg').replaceChildren();
+            document.getElementById('speech_text-fg').replaceChildren();
+            document.getElementById('trans_text-imb').replaceChildren();
+            document.getElementById('trans_text-bg').replaceChildren();
+            document.getElementById('trans_text-fg').replaceChildren();
+            document.getElementById('trans_text2-imb').replaceChildren();
+            document.getElementById('trans_text2-bg').replaceChildren();
+            document.getElementById('trans_text2-fg').replaceChildren();
+            document.getElementById('trans_text3-imb').replaceChildren();
+            document.getElementById('trans_text3-bg').replaceChildren();
+            document.getElementById('trans_text3-fg').replaceChildren();
 
             // 各フラグをリセット
             isSpeechRecognitionComplete = false;
@@ -2052,19 +2048,19 @@ document.getElementById('trans_text3-imb').innerHTML = trans3_text_first;
 
 // 対象言語を利用しない場合，初期表示文の削除 /////
 if (getParam('trans') == null) {
-    document.getElementById('trans_text-bg').innerHTML = '';
-    document.getElementById('trans_text-fg').innerHTML = '';
-    document.getElementById('trans_text-imb').innerHTML = '';
+    document.getElementById('trans_text-bg').replaceChildren();
+    document.getElementById('trans_text-fg').replaceChildren();
+    document.getElementById('trans_text-imb').replaceChildren();
 }
 if (getParam('trans2') == null) {
-    document.getElementById('trans_text2-bg').innerHTML = '';
-    document.getElementById('trans_text2-fg').innerHTML = '';
-    document.getElementById('trans_text2-imb').innerHTML = '';
+    document.getElementById('trans_text2-bg').replaceChildren();
+    document.getElementById('trans_text2-fg').replaceChildren();
+    document.getElementById('trans_text2-imb').replaceChildren();
 }
 if (getParam('trans3') == null) {
-    document.getElementById('trans_text3-bg').innerHTML = '';
-    document.getElementById('trans_text3-fg').innerHTML = '';
-    document.getElementById('trans_text3-imb').innerHTML = '';
+    document.getElementById('trans_text3-bg').replaceChildren();
+    document.getElementById('trans_text3-fg').replaceChildren();
+    document.getElementById('trans_text3-imb').replaceChildren();
 }
 
 // 表示スタイル変更 ---------------------------------

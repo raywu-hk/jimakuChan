@@ -391,7 +391,7 @@
                 results.push({ ...lang, supported: canTranslate });
             }
             
-            supportEl.innerHTML = '';
+            supportEl.replaceChildren();
             results.forEach(lang => {
                 const div = document.createElement('div');
                 div.className = lang.supported ? 'lang-item supported' : 'lang-item unsupported';

@@ -103,7 +103,7 @@
 
     setWords(bad, good) {
       this.bad = bad || [];
-      this.good = (good || []).slice().sort((a, b) => b.length - a.length);
+      this.good = (good || []).toSorted((a, b) => b.length - a.length);
       this.badRe = buildRegex(this.bad);
       this.goodRe = buildRegex(this.good);
       return this;

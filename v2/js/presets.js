@@ -57,7 +57,7 @@
   };
   const BUILTIN_EN = { default: '📋 Standard', gaming: '🎮 Gaming', meeting: '💼 Meeting', language_learning: '📚 Language learning', accessibility: '♿ Accessibility', cute_streaming: '🌸 Cute stream', dark_theme: '🌙 Dark', rainbow: '🌈 Rainbow', custom1: '🔧 Custom 1', custom2: '🔧 Custom 2', custom3: '🔧 Custom 3' };
 
-  const clone = o => JSON.parse(JSON.stringify(o));
+  const clone = o => structuredClone(o);
   function deepMerge(base, over) {
     const out = clone(base);
     if (!over || typeof over !== 'object') return out;

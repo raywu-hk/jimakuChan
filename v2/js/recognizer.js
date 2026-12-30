@@ -56,6 +56,11 @@
       catch (e) { return false; }
     }
 
+    static bindResultEvents(recognizer, { onInterim, onFinal } = {}) {
+      recognizer.addEventListener('interim', event => { if (onInterim) onInterim(event.detail || {}); });
+      recognizer.addEventListener('final', event => { if (onFinal) onFinal(event.detail || {}); });
+    }
+
     configure(opts = {}) {
       Object.assign(this, opts);
       if (this._wantRunning) this.restart();

@@ -15,6 +15,7 @@ class ChromeTranslatorV2 {
         this.cleanupTimer = null; // 定期クリーンアップタイマー
         this.translationCount = 0; // 翻訳回数カウンター
         this.maxTranslationsBeforeCleanup = 1000; // クリーンアップ実行の翻訳回数閾値
+        this.resolvedPairs = new Map(); // yue などが使えないときの実ペアキャッシュ
         
         // 定期的なメモリクリーンアップを開始（30分間隔）
         this.startPeriodicCleanup();
@@ -121,19 +122,58 @@ class ChromeTranslatorV2 {
         }
     }
 
+    // Chrome が持たないペア（例: yue_en）は zh-yue、だめなら繁体字中国語へ落とす
+    async resolveChromeLanguagePair(sourceLang, targetLang) {
+        const source = this.normalizeLanguageCode(sourceLang);
+        const target = this.normalizeLanguageCode(targetLang);
+        const cacheKey = `${source}_${target}`;
+        if (this.resolvedPairs.has(cacheKey)) {
+            return this.resolvedPairs.get(cacheKey);
+        }
+
+        let resolved = { sourceLanguage: source, targetLanguage: target };
+        if (source === 'yue' && typeof Translator !== 'undefined' && Translator.availability) {
+            const candidates = ['yue', 'zh-yue', 'zh-Hant'];
+            resolved = { sourceLanguage: 'zh-Hant', targetLanguage: target };
+            for (const candidate of candidates) {
+                let availability = 'unavailable';
+                try {
+                    availability = await Translator.availability({
+                        sourceLanguage: candidate,
+                        targetLanguage: target
+                    });
+                } catch (error) {
+                    console.warn(`Chrome Translator に ${candidate}_${target} がありません:`, error);
+                    continue;
+                }
+                if (availability === 'available' || availability === 'downloadable' || availability === 'downloading') {
+                    if (candidate !== source) {
+                        console.warn(`Chrome Translator のキー ${cacheKey} は利用できないため ${candidate} にフォールバックします`);
+                    }
+                    resolved = { sourceLanguage: candidate, targetLanguage: target };
+                    break;
+                }
+            }
+        }
+
+        this.resolvedPairs.set(cacheKey, resolved);
+        return resolved;
+    }
+
     // 翻訳可能性をチェック
     async canTranslate(sourceLang, targetLang) {
         if (!this.isAvailable) {
             return false;
         }
-        
+
         try {
+            const pair = await this.resolveChromeLanguagePair(sourceLang, targetLang);
             const availability = await Translator.availability({
-                sourceLanguage: sourceLang,
-                targetLanguage: targetLang
+                sourceLanguage: pair.sourceLanguage,
+                targetLanguage: pair.targetLanguage
             });
-            
-            console.log(`翻訳可能性 (${sourceLang} → ${targetLang}): ${availability}`);
+
+            console.log(`翻訳可能性 (${pair.sourceLanguage} → ${pair.targetLanguage}): ${availability}`);
             // 'available' または 'downloadable' の場合は翻訳可能
             return availability === 'available' || availability === 'downloadable';
         } catch (error) {
@@ -158,6 +198,9 @@ class ChromeTranslatorV2 {
 
     // 翻訳器を作成または取得（リトライ機能付き）
     async getTranslator(sourceLang, targetLang, retryCount = 0) {
+        const pair = await this.resolveChromeLanguagePair(sourceLang, targetLang);
+        sourceLang = pair.sourceLanguage;
+        targetLang = pair.targetLanguage;
         const key = `${sourceLang}_${targetLang}`;
         
         // キャッシュされた翻訳器があれば返す
@@ -362,9 +405,9 @@ class ChromeTranslatorV2 {
         }
         
         try {
-            // 言語コードを正規化
-            sourceLang = this.normalizeLanguageCode(sourceLang);
-            targetLang = this.normalizeLanguageCode(targetLang);
+            const pair = await this.resolveChromeLanguagePair(sourceLang, targetLang);
+            sourceLang = pair.sourceLanguage;
+            targetLang = pair.targetLanguage;
             
             // 翻訳可能性をチェック
             const availability = await Translator.availability({
@@ -521,6 +564,7 @@ class ChromeTranslatorV2 {
         }
         this.translators.clear();
         this.lastTranslationTime.clear();
+        this.resolvedPairs.clear();
         
         // 言語検出器のクリーンアップ
         if (this.detector && typeof this.detector.destroy === 'function') {
@@ -565,7 +609,7 @@ class ChromeTranslatorV2 {
             'zh-CN': 'zh',       // 中国語簡体字
             'zh-TW': 'zh-Hant',  // 中国語繁体字
             'zh-HK': 'zh-Hant',  // 香港語（繁体字として扱う）
-            'yue-Hant-HK': 'zh-Hant', // 音声認識の広東語ロケールを繁体字中国語へ
+            'yue-Hant-HK': 'yue',    // 音声認識の広東語ロケールを広東語へ
             'fr': 'fr',
             'fr-FR': 'fr',
             'it': 'it',
@@ -616,6 +660,8 @@ class ChromeTranslatorV2 {
             'zh-CN': '中国語(簡)',
             'zh-TW': '中国語(繁)',
             'zh-Hant': '中国語(繁)',
+            'yue': '広東語',
+            'zh-yue': '広東語',
             'fr': 'フランス語',
             'de': 'ドイツ語',
             'es': 'スペイン語',

@@ -11,7 +11,7 @@
 
   function gasNormalize(code) {
     if (!code) return code;
-    if (/^yue-Hant-HK$/i.test(code)) return 'zh-Hant'; // Web Speech API の広東語ロケール
+    if (/^yue-Hant-HK$/i.test(code)) return 'yue'; // Web Speech API の広東語ロケール
     if (/^zh-/i.test(code)) return code;      // zh-CN / zh-TW / zh-HK はそのまま
     return code.split('-')[0];
   }
@@ -39,9 +39,15 @@
     async chromeModelStatus(src, dst) {
       if (!('Translator' in global)) return 'unavailable';
       try {
+        const pair = this._chrome && this._chrome.resolveChromeLanguagePair
+          ? await this._chrome.resolveChromeLanguagePair(src, dst)
+          : {
+              sourceLanguage: this._chrome.normalizeLanguageCode(src),
+              targetLanguage: this._chrome.normalizeLanguageCode(dst),
+            };
         const q = global.Translator.availability({
-          sourceLanguage: this._chrome.normalizeLanguageCode(src),
-          targetLanguage: this._chrome.normalizeLanguageCode(dst),
+          sourceLanguage: pair.sourceLanguage,
+          targetLanguage: pair.targetLanguage,
         });
         // 環境によっては応答が返らないことがあるので 4 秒で打ち切る
         return await Promise.race([q, new Promise(r => setTimeout(() => r('unknown'), 4000))]);
@@ -93,9 +99,7 @@
     async _gas(text, src, dst) {
       const url = 'https://script.google.com/macros/s/' + encodeURIComponent(this.gasKey) + '/exec'
         + '?text=' + encodeURIComponent(text) + '&source=' + encodeURIComponent(src) + '&target=' + encodeURIComponent(dst);
-      const ac = new AbortController(); const tid = setTimeout(() => ac.abort(), 12000);
-      let r;
-      try { r = await fetch(url, { signal: ac.signal }); } finally { clearTimeout(tid); }
+      const r = await fetch(url, { signal: AbortSignal.timeout(12000) });
       if (!r.ok) {
         if (r.status === 429) throw new Error('API上限');
         if (r.status === 403) throw new Error('API認証エラー');

@@ -262,35 +262,48 @@
   let utteranceSeq = 0;
   function buildRecognizer() {
     if (engine.recognizer) { engine.recognizer.stop(); }
-    const R = new window.JimakuRecognizer({
+    const opts = {
       lang: S.recog, processLocally: S.recogModel === 'local', shortPause: Number(S.shortPause) || 0, mode: S.recogMode || 'restart',
       phrases: S.recogModel === 'local' ? lines(S.wordBoost).map(p => ({ phrase: p, boost: Number(S.wordBoostStrength) || 5 })) : [],
-    });
+    };
+    const tinyAsr = window.TinyAsrRecognizer.usesTinyAsr(opts);
+    const R = tinyAsr ? new window.TinyAsrRecognizer(opts) : new window.JimakuRecognizer(opts);
     R.addEventListener('state', e => setMicPill(e.detail));
     R.addEventListener('error', e => {
-      if (e.detail.fatal) { toast(e.detail.error === 'unsupported' ? t('msgUnsupported') : t('msgMicDenied'), 'err'); setRunning(false); }
+      if (e.detail.fatal) {
+        const message = tinyAsr
+          ? (e.detail.error === 'model-not-installed' ? t('tinyAsrNeedInstall') : e.detail.error === 'unsupported' ? t('tinyAsrUnavailable') : e.detail.error === 'not-allowed' ? t('msgMicDenied') : t('tinyAsrFailed'))
+          : (e.detail.error === 'unsupported' ? t('msgUnsupported') : t('msgMicDenied'));
+        toast(message, 'err'); setRunning(false);
+      }
       else $('#engineStatus').textContent = e.detail.message || '';
     });
     R.addEventListener('fallback', () => { toast(t('msgFallbackCloud'), 'err'); S.recogModel = 'cloud'; syncSeg('recogModel'); saveSettings(); });
-    R.addEventListener('interim', e => onInterim(e.detail.text));
-    R.addEventListener('final', e => onFinal(e.detail.text));
+    window.JimakuRecognizer.bindResultEvents(R, {
+      onInterim: detail => onInterim(detail.text, tinyAsr),
+      onFinal: detail => onFinal(detail.text, detail, tinyAsr),
+    });
     engine.recognizer = R;
     return R;
   }
-  function onInterim(text) {
-    const shown = filt(engine.filterRecog, applyReplace(tidy(text)));
+  function onInterim(text, tinyAsr = false) {
+    let sourceText = applyReplace(tidy(text));
+    if (tinyAsr) sourceText = sourceText.replace(/\.$/, '');
+    const shown = filt(engine.filterRecog, sourceText);
     engine.interim = shown;
     if (!shown) return;
     endWelcome();
     if (engine.speechTimer) stopSpeechTimer();      // 話している間は消さない
     showLine(0, '', shown, false);                    // 途中結果だけを表示（前の文は消す）
   }
-  async function onFinal(text) {
-    const replaced = applyReplace(tidy(text));
-    const shown = filt(engine.filterRecog, replaced);
+  async function onFinal(text, detail = {}, tinyAsr = false) {
+    const correction = !!detail.replace;
+    let sourceText = applyReplace(tidy(text));
+    if (tinyAsr) sourceText = sourceText.replace(/\.$/, '');
+    const shown = filt(engine.filterRecog, sourceText);
     endWelcome();
     engine.lastFinal = shown; engine.interim = '';
-    showLine(0, shown, '', true);
+    showLine(0, shown, '', true, correction);
     startSpeechTimer();
     if (S.bouyomi && window.BouyomiChanClient) { try { new BouyomiChanClient().talk(shown); } catch (e) {} }
     // 翻訳
@@ -298,12 +311,12 @@
     if (!targets.some(x => x && x !== 'none')) return;
     const seq = ++utteranceSeq;
     setPill('#pillTrans', 'busy', t('pillTransBusy'));
-    const results = await engine.translator.translateAll(replaced, S.recog, targets);
+    const results = await engine.translator.translateAll(sourceText, S.recog, targets);
     if (seq !== utteranceSeq) return;                 // 新しい発話が来ていたら古い結果は捨てる
     let any = false;
     results.forEach(r => {
       const slot = r.slot + 1;
-      if (r.ok) { showLine(slot, filt(engine.filterTrans[r.slot], r.text), '', true); any = true; }
+      if (r.ok) { showLine(slot, filt(engine.filterTrans[r.slot], r.text), '', true, correction); any = true; }
     });
     if (any) startTransTimer();
     const bad = results.filter(r => !r.ok);
@@ -387,10 +400,25 @@
   // ======================================================================
   // ローカル認識モデル
   // ======================================================================
+  let localModelCheckGen = 0;
   async function refreshLocalModelUI() {
+    const gen = ++localModelCheckGen;
     const el = $('#localModelStatus'), btn = $('#btnInstallLocal');
-    if (S.recogModel !== 'local') { el.textContent = ''; btn.hidden = true; return; }
-    const a = await window.JimakuRecognizer.localAvailability(S.recog);
+    if (S.recogModel !== 'local') { el.textContent = ''; btn.hidden = true; btn.disabled = false; return; }
+    const tinyAsr = window.TinyAsrRecognizer.usesTinyAsr({ lang: S.recog, processLocally: true });
+    const a = tinyAsr ? await window.TinyAsrRecognizer.availability() : await window.JimakuRecognizer.localAvailability(S.recog);
+    if (gen !== localModelCheckGen) return;
+    if (tinyAsr) {
+      const map = {
+        available: ['ok', t('tinyAsrReady')], downloadable: ['warn', t('tinyAsrModelMissing')],
+        downloading: ['warn', t('tinyAsrDownloading')], unavailable: ['err', t('tinyAsrUnavailable')],
+      };
+      const [cls, label] = map[a] || ['', a];
+      el.className = 'status ' + cls; el.textContent = label;
+      btn.textContent = t('tinyAsrInstall'); btn.hidden = a !== 'downloadable'; btn.disabled = a === 'downloading';
+      return;
+    }
+    btn.textContent = t('btnInstallLocal'); btn.disabled = false;
     const map = { available: ['ok', t('localOk')], downloadable: ['warn', t('localDl')], downloading: ['warn', t('localDling')], unavailable: ['err', t('localNo')], unknown: ['', t('localUnknown')] };
     const [cls, label] = map[a] || ['', a];
     el.className = 'status ' + cls; el.textContent = label;
@@ -518,11 +546,33 @@
       else if (v !== undefined && v !== null) el.value = v;
     });
     $$('[data-seg]').forEach(seg => syncSeg(seg.dataset.seg));
+    refreshRecogModeUI();
     $$('[data-chips]').forEach(box => syncChips(box.dataset.chips));
     syncNums();
     renderStyleRows();
     renderPresetSelect();
     $('#overlayUrl').value = overlayUrl(true);
+  }
+
+  function refreshRecogModeUI() {
+    const opts = { lang: S.recog, processLocally: S.recogModel === 'local' };
+    const tinyAsr = window.TinyAsrRecognizer.usesTinyAsr(opts);
+    const seg = $('[data-seg="recogMode"]');
+    const status = $('#recogModeStatus');
+    const pauseStatus = $('#tinyAsrPauseStatus');
+    if (!seg || !status || !pauseStatus) return;
+    seg.querySelectorAll('button').forEach(button => {
+      const continuous = button.dataset.val === 'continuous';
+      const label = continuous
+        ? (tinyAsr ? 'modeContTinyAsr' : 'modeCont')
+        : (tinyAsr ? 'modeRestartTinyAsr' : 'modeRestart');
+      button.disabled = tinyAsr && !continuous;
+      button.classList.toggle('on', tinyAsr ? continuous : button.dataset.val === S.recogMode);
+      button.textContent = t(label);
+    });
+    seg.removeAttribute('aria-disabled');
+    status.hidden = !tinyAsr;
+    pauseStatus.hidden = !tinyAsr;
   }
 
   function onSettingChanged(path, el) {
@@ -534,7 +584,7 @@
     if (/^(recog|shortPause|recogModel|recogMode|wordBoost)/.test(path)) {
       if (el && el.dataset && el.dataset.restart) restartEngine(); else if (path === 'recogModel' || path === 'recogMode') restartEngine();
     }
-    if (path === 'recogModel' || path === 'recog') refreshLocalModelUI();
+    if (path === 'recogModel' || path === 'recog') { refreshLocalModelUI(); refreshRecogModeUI(); }
     if (/^(recog$|trans\.|translationMethod|gasKey)/.test(path)) refreshTranslatorUI();
     if (/^(recog$|trans\.|filterOn|extraBad|extraGood)/.test(path)) rebuildFiltersDebounced();
     if (/^trans\.(\d)/.test(path)) { const k = Number(RegExp.$1); if (!S.trans[k] || S.trans[k] === 'none') clearLines([k + 1], false); }
@@ -568,7 +618,7 @@
   }
   function renderStyleRows() {
     const names = ['rowRecog', 'rowTrans1', 'rowTrans2', 'rowTrans3'];
-    const tb = $('#styleRows'); tb.innerHTML = '';
+    const tb = $('#styleRows'); tb.replaceChildren();
     S.lines.forEach((l, i) => {
       const tr = document.createElement('tr');
       const known = FONTS.includes(l.font) || (engine.localFonts || []).includes(l.font);
@@ -668,6 +718,7 @@
     const lang = uiState.lang || 'ja';
     const apply = (l) => {
       window.i18n.setLanguage(l);
+      refreshRecogModeUI();
       $('#langJa').classList.toggle('on', l === 'ja'); $('#langEn').classList.toggle('on', l === 'en');
       ui.save({ lang: l });
       fillTransSelects(); renderStyleRows(); renderPresetSelect(); setMicPill({ running: engine.running, listening: engine.recognizer && engine.recognizer.listening });
@@ -713,7 +764,27 @@
     $('#btnPresetSave').addEventListener('click', () => { saveSettings(); toast(t('msgSaved'), 'ok'); });
     $('#btnPresetReset').addEventListener('click', () => { S = store.reset(); renderAll(); afterSettingsReplaced(); toast(t('msgReset')); });
     $('#btnDownloadModels').addEventListener('click', downloadModels);
-    $('#btnInstallLocal').addEventListener('click', async () => { $('#localModelStatus').textContent = t('localDling'); await window.JimakuRecognizer.installLocal(S.recog); refreshLocalModelUI(); });
+    $('#btnInstallLocal').addEventListener('click', async () => {
+      const btn = $('#btnInstallLocal');
+      if (window.TinyAsrRecognizer.usesTinyAsr({ lang: S.recog, processLocally: S.recogModel === 'local' })) {
+        btn.disabled = true;
+        try {
+          await window.TinyAsrRecognizer.install(progress => {
+            const percent = progress.total ? Math.min(100, Math.round(progress.received / progress.total * 100)) : 0;
+            $('#localModelStatus').textContent = t('tinyAsrProgress', percent);
+          });
+        } catch (e) {
+          toast(t('tinyAsrDownloadFailed'), 'err');
+        } finally {
+          btn.disabled = false;
+          refreshLocalModelUI();
+        }
+        return;
+      }
+      $('#localModelStatus').textContent = t('localDling');
+      await window.JimakuRecognizer.installLocal(S.recog);
+      refreshLocalModelUI();
+    });
     $('#btnObsConnect').addEventListener('click', () => obsConnect(false));
     $('#btnObsDisconnect').addEventListener('click', () => engine.obs.disconnect());
     $('#btnObsAddSource').addEventListener('click', obsAddSource);
