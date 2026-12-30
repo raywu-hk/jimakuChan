@@ -121,11 +121,6 @@ const i18n = {
             langSomali: "ソマリ語",
             langGreek: "ギリシャ語",
 
-            // Interim text markers
-            interimTextMarker: "認識途中文字：",
-            interimTextLeft: "左側",
-            interimTextRight: "右側",
-
             // Word boosting
             wordBoostTitle: "優先音声認識：",
             wordBoostDesc: "1行に1つ、優先認識したい語句を入力",
@@ -325,11 +320,6 @@ const i18n = {
             langArabic: "Arabic",
             langSomali: "Somali",
             langGreek: "Greek",
-
-            // Interim text markers
-            interimTextMarker: "Interim Text:",
-            interimTextLeft: "Left",
-            interimTextRight: "Right",
 
             // Word boosting
             wordBoostTitle: "Priority Recognition:",

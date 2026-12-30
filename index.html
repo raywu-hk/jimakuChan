@@ -561,15 +561,6 @@
 <input type="text" id="trans_text3_direct_font" data-i18n-placeholder="fontPlaceholder" placeholder="フォント名を入力" style="width: 200px; margin-left: 10px;" disabled oninput="applyDirectFont(this.value, 'trans_text3'); updateOptionValues();"><br>
 
 <HR>
-<!-- # 認識途中文字の表示設定 ######################### -->
-<div style="background-color: #e8f4e8; padding: 8px; border-radius: 5px; margin: 5px 0;">
-    <strong data-i18n="interimTextMarker">認識途中文字：</strong>
-    <span data-i18n="interimTextLeft">左側</span>
-    <input type="text" id="interim_marker_left" value=" << " size="6" oninput="updateInterimMarkers(); updateOptionValues();" style="text-align: center;">
-    <span data-i18n="interimTextRight">右側</span>
-    <input type="text" id="interim_marker_right" value=" >>" size="6" oninput="updateInterimMarkers(); updateOptionValues();" style="text-align: center;">
-</div>
-
 <!-- # 秘密機能：音声認識モデル＋優先音声認識 ######################### -->
 <div id="secretFeaturesSection" style="display: none;">
 
@@ -1226,7 +1217,6 @@ window.addEventListener('DOMContentLoaded', function() {
         , "speech_text_system_font", "trans_text_system_font", "trans_text2_system_font", "trans_text3_system_font"
         , "speech_text_direct_font", "trans_text_direct_font", "trans_text2_direct_font", "trans_text3_direct_font"
         , "line_spacing_1", "line_spacing_2", "line_spacing_3"
-        , "interim_marker_left", "interim_marker_right"
         , "word_replace_rules"
         , "word_boost_phrases", "word_boost_strength"
         , "translation_method"];
@@ -1635,10 +1625,6 @@ window.addEventListener('DOMContentLoaded', function() {
         if(line_spacing_1 != '') {new_url = new_url + "&line_spacing_1=" + line_spacing_1;}
         if(line_spacing_2 != '') {new_url = new_url + "&line_spacing_2=" + line_spacing_2;}
         if(line_spacing_3 != '') {new_url = new_url + "&line_spacing_3=" + line_spacing_3;}
-
-        // 認識途中マーカー設定
-        if(interim_marker_left != '') {new_url = new_url + "&interim_marker_left=" + encodeURIComponent(interim_marker_left);}
-        if(interim_marker_right != '') {new_url = new_url + "&interim_marker_right=" + encodeURIComponent(interim_marker_right);}
 
         // 単語ブースティング設定
         if(word_boost_phrases != '') {new_url = new_url + "&word_boost_phrases=" + encodeURIComponent(word_boost_phrases);}
@@ -2061,28 +2047,6 @@ window.addEventListener('DOMContentLoaded', function() {
             }
         } catch (error) {
             console.log('行間更新エラー:', error);
-        }
-    }
-
-    // 認識途中マーカーをリアルタイムで更新する関数
-    function updateInterimMarkers() {
-        try {
-            const iframe = document.getElementById('asr_frame');
-            if (!iframe || !iframe.contentWindow) {
-                console.log('iframe not ready for interim marker update');
-                return;
-            }
-
-            const leftMarker = document.getElementById('interim_marker_left').value;
-            const rightMarker = document.getElementById('interim_marker_right').value;
-
-            // iframe内のグローバル変数を更新
-            iframe.contentWindow.interimMarkerLeft = leftMarker;
-            iframe.contentWindow.interimMarkerRight = rightMarker;
-
-            console.log(`認識途中マーカー更新: 左="${leftMarker}" 右="${rightMarker}"`);
-        } catch (error) {
-            console.log('認識途中マーカー更新エラー:', error);
         }
     }
 

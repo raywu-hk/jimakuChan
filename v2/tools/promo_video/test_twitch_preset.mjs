@@ -20,9 +20,9 @@ const store = makePresetStore();
 assert.equal(store.currentId, 'twitch_stream', 'a fresh profile should select Twitch Stream');
 const settings = store.get(store.currentId);
 assert.deepEqual(
-  [settings.shortPause, settings.timer, settings.transLive, settings.transLiveInterval],
-  [1000, 5000, true, 1000],
-  'Twitch Stream should apply its approved pause, caption, and live-translation timings',
+  [settings.shortPause, settings.timer],
+  [1000, 5000],
+  'Twitch Stream should apply its approved pause fallback and caption timer',
 );
 assert.deepEqual(
   [settings.textAlign, settings.vAlign],

@@ -1,16 +1,39 @@
 import { chromium } from 'playwright';
+import assert from 'node:assert/strict';
 const root = new URL('../../', import.meta.url).href;
 const b = await chromium.launch(); const ctx = await b.newContext(); await ctx.addInitScript({ path: 'fake_sr.js' });
 const p = await ctx.newPage(); const errs=[]; p.on('pageerror', e => errs.push(e.message));
 await p.goto(root + 'index.html'); await p.waitForTimeout(1200);
-await p.evaluate(() => { const tr = window.jimakuApp.engine.translator; tr.translateOne = async (text, src, dst) => ({ lang: dst, text: '[en] ' + text, ok: true, via: 'mock' }); window.__finals=[]; });
-await p.evaluate(() => { if (document.getElementById('btnStart').hidden) return; document.getElementById('btnStart').click(); }); await p.waitForTimeout(400);
-await p.evaluate(() => { const R = window.jimakuApp.engine.recognizer; R.addEventListener('final', e => window.__finals.push(e.detail)); const inst = window.webkitSpeechRecognition.active; inst._emit('', 'こんばんは 今日 も', false); setTimeout(()=>inst._emit('', 'こんばんは 今日 も よろしく', false), 200); });
-await p.waitForTimeout(1300); // shortPause 750 → 仮確定
-const a = await p.evaluate(() => ({ finals: window.__finals, last: window.jimakuApp.engine.lastFinal }));
-// 続きを話す → Chrome が全体を本確定
-await p.evaluate(() => { const inst = window.webkitSpeechRecognition.active; inst._emit('', 'こんばんは 今日 も よろしく お願いします', false); setTimeout(()=>inst._emit('こんばんは 今日 も よろしく お願いします', '', true), 150); });
-await p.waitForTimeout(600);
-const b2 = await p.evaluate(() => ({ finals: window.__finals, last: window.jimakuApp.engine.lastFinal }));
-console.log(JSON.stringify({a, b2, errs}, null, 1));
+await p.evaluate(() => {
+  const settings = window.jimakuApp.S;
+  Object.assign(settings, { recog: 'ja', recogModel: 'cloud', recogMode: 'continuous', autoStart: false, shortPause: 750, timer: 0 });
+  window.jimakuApp.store.update(settings);
+});
+await p.reload(); await p.waitForTimeout(700);
+await p.click('#btnStart');
+await p.waitForFunction(() => window.webkitSpeechRecognition.active, undefined, { timeout: 10000 });
+await p.evaluate(() => { window.__finals = []; window.jimakuApp.engine.recognizer.addEventListener('final', e => window.__finals.push(e.detail)); });
+await p.evaluate(() => {
+  const inst = window.webkitSpeechRecognition.active;
+  inst._emit('', 'こんばんは 今日 も', false);
+  setTimeout(() => inst._emit('', 'こんばんは 今日 も よろしく', false), 200);
+});
+await p.waitForTimeout(400);
+const interimLine = await p.frames().find(frame => frame.url().includes('overlay.html')).evaluate(() => document.getElementById('line0').textContent.trim());
+assert.equal(interimLine, '', 'the app should hide interim text before the pause fallback');
+await p.waitForFunction(() => window.__finals.length === 1, undefined, { timeout: 3000 });
+const firstFinal = await p.evaluate(() => window.__finals[0].text);
+assert.equal(firstFinal, 'こんばんは 今日 も よろしく', 'shortPause should still finalize the latest recognized text');
+await p.evaluate(() => {
+  const inst = window.webkitSpeechRecognition.active;
+  inst._emit('', 'こんばんは 今日 も よろしく お願いします', false);
+  setTimeout(() => inst._emit('こんばんは 今日 も よろしく お願いします', '', true), 150);
+});
+await p.waitForFunction(() => window.__finals.length === 2, undefined, { timeout: 3000 });
+const lastFinal = await p.evaluate(() => window.jimakuApp.engine.lastFinal);
+assert.equal(lastFinal, 'お願いします', 'a real final should add only the continuation after the soft final');
+const finals = await p.evaluate(() => window.__finals.map(detail => detail.text));
+assert.deepEqual(finals, ['こんばんは 今日 も よろしく', 'お願いします'], 'the soft final and continuation should each be emitted once');
+assert.deepEqual(errs, [], 'the app should not raise browser errors');
+console.log('Soft pause finalization, hidden interim captions, and correction passed.');
 await b.close();

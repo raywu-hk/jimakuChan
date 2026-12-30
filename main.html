@@ -221,10 +221,6 @@
 
         var gas_key = getParam('gas_key');
 
-        // 認識途中マーカー設定（デフォルト値：<< と >>）
-        var interimMarkerLeft = getParam('interim_marker_left') ? decodeURIComponent(getParam('interim_marker_left')) : ' << ';
-        var interimMarkerRight = getParam('interim_marker_right') ? decodeURIComponent(getParam('interim_marker_right')) : ' >>';
-
         var TRANS_URL = 'https://script.google.com/macros/s/' + gas_key + '/exec';
         var query = ''
 
@@ -1469,9 +1465,8 @@
                 var filteredFinalText = applyContentFilter(finalText);
                 var filteredInterimText = applyContentFilter(interimText);
 
-                // 表示用テキストを構築（フィルタリング済み確定部分 + フィルタリング済み途中部分）
-                var displayText = filteredFinalText + filteredInterimText;
-                var recog_text = displayText;  // 後続処理との互換性のため
+                // 認識途中の文は字幕・翻訳に使わない
+                var recog_text = filteredFinalText;
 
 
                 // 最新の結果に最終結果が含まれているかチェック
@@ -1920,7 +1915,7 @@
                 else
                 {
                     // 途中結果取得時に音声認識タイマーリセット（音声入力中のため）
-                    console.log('🔄 途中結果取得 - タイマーリセット (テキスト:"' + displayText + '")');
+                    console.log('🔄 途中結果取得 - タイマーリセット (テキスト:"' + filteredInterimText + '")');
                     resetSpeechTimer();
                     // 「ショートポースが来たら，音声認識を強制的に止める」のタイムアウト処理を削除する -------
                     if(short_pause != null && short_pause !== '') {
@@ -1930,20 +1925,6 @@
                         console.log('ショートポーズタイマー設定:', short_pause + 'ms');
                     }
 
-                    // 途中結果の表示（フィルタリング済み確定部分 + フィルタリング済み途中部分を明確に区別）
-                    if(displayText !== ""){
-                        var displayHtml = '';
-                        if (filteredFinalText !== '') {
-                            displayHtml += filteredFinalText;
-                        }
-                        if (filteredInterimText !== '') {
-                            displayHtml += interimMarkerLeft + filteredInterimText + interimMarkerRight;
-                        }
-                        
-                        document.getElementById('speech_text-imb').innerHTML = displayHtml;
-                        document.getElementById('speech_text-bg').innerHTML = displayHtml;
-                        document.getElementById('speech_text-fg').innerHTML = displayHtml;
-                    }
                 }
             // 単一ループに統合
             };  // return function(event) の終わり

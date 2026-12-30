@@ -8,7 +8,8 @@
  *
  * メッセージ：
  *   {type:'config', config:{...}}                       表示設定
- *   {type:'text', slot:0-3, text:'', interim:'', animate:bool}   行の更新（slot0=認識，1..3=翻訳）
+ *   {type:'text', slot:0-3, text:'', animate:bool}                確定済み字幕の更新（slot0=認識，1..3=翻訳）
+ *   {type:'activity', speaking:bool}                             認識中の声量反応状態
  *   {type:'clear', slots:[0,1,2,3]}                     行を消す
  *   {type:'level', v:0-1}                               声の大きさ（loudReact が有効なときだけ使う．認識中の行を拡大）
  *   {type:'ping'}                                       生存確認 → 'pong' を返す（BroadcastChannel のみ）
@@ -19,8 +20,6 @@
   const stage = document.getElementById('stage');
   const lines = [0, 1, 2, 3].map(i => document.getElementById('line' + i));
   const txts = lines.map(l => l.querySelector('.win > .txt'));
-  const wins = lines.map(l => l.querySelector('.win'));
-  const mks = lines.map(l => l.querySelector('.mk.mkl'));
   const params = new URLSearchParams(location.search);
   const isPreview = params.get('preview') === '1';
   const inOBS = !!window.obsstudio;
@@ -41,7 +40,6 @@
       { font: 'M PLUS Rounded 1c', size: 25, weight: 900, color: '#ffffff', strokeColor: '#000000', strokeWidth: 6 },
     ],
     lineSpacing: [0, 0, 0],
-    interimLeft: ' << ', interimRight: ' >>',
     keepHeight: false, loudReact: false, loudStrength: 'mid',
   };
   let cfg = structuredClone(DEFAULT);
@@ -68,7 +66,6 @@
     stage.classList.toggle('keep-height', !!cfg.keepHeight);
     stage.style.setProperty('--box', cfg.boxColor);
     stage.style.setProperty('--radius', cfg.boxRadius + 'px');
-    stage.style.setProperty('--interim-opacity', String(Math.max(0, Math.min(100, Number(cfg.interimOpacity ?? 100))) / 100));
     cfg.lines.forEach((l, i) => {
       const el = lines[i];
       el.dataset.stroke = cfg.strokeMode === 'sharp' ? 'sharp' : 'round';
@@ -89,7 +86,7 @@
       el.style.setProperty('--glow', l.strokeColor);
     });
     setLoud(0);
-    // 保持しているテキストを再描画（マーカー変更などを反映）．フェード消去中の行は消去を中断しない
+    // 保持している字幕を再描画．フェード消去中の行は消去を中断しない
     state.forEach((s, i) => { const fading = lines[i].classList.contains('fade-out'); render(i, false); if (fading) lines[i].classList.add('fade-out'); });
   }
   function applyBackground() {
@@ -134,54 +131,20 @@
   }
 
   // ---- テキスト描画 -----------------------------------------------------
-  const state = [0, 1, 2, 3].map(() => ({ text: '', interim: '' }));
-  // 「1行表示」（行ごとの nowrap；未指定なら旧来の全体設定 whiteSpace に従う）：折り返さず 1 行で表示し，最新（右端）が常に見える．
-  // 表示内容の更新・消え方は通常表示と同じ（新しい文で置き換え，タイマーで消える）．蓄積はしない（2026-08-17 西村指示）
+  const state = [0, 1, 2, 3].map(() => ({ text: '', speaking: false }));
   const isTicker = i => { const l = cfg.lines[i] || {}; return typeof l.nowrap === 'boolean' ? l.nowrap : cfg.whiteSpace === 'nowrap'; };
-
-  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
-
-  /*
-   * 1 行表示（ティッカー）の左マーカー：
-   *   認識中マーカー（既定 '<<' '>>'）は従来どおり「途中結果」にだけ付く．
-   *   ただし途中結果が長くなって左の '<<' が窓の外へ流れ出てしまうときだけ，
-   *   そのマーカーを行の左端に貼り付けて残す（v1 と同じ見え方・2026-08-27 西村指示）．
-   *   判定は必ず「マーカーを本文に入れて描いた状態」の幅で行うので，付いたり外れたりで振動しない．
-   */
-  const markL = () => String(cfg.interimLeft == null ? '' : cfg.interimLeft);
-  const markR = () => String(cfg.interimRight == null ? '' : cfg.interimRight);
-  const hasInter = i => !!(state[i].interim && state[i].interim.length);
-
-  // pinLeft=true … 本文から左マーカーを外す（代わりに行の左端の .mk が出る）
-  function paint(i, pinLeft) {
+  function paint(i) {
     const s = state[i], txt = txts[i];
-    const inter = hasInter(i) ? (pinLeft ? '' : markL()) + s.interim + markR() : '';
-    txt.dataset.text = (s.text || '') + inter;
-    txt.innerHTML = esc(s.text || '') + (inter ? '<span class="interim">' + esc(inter) + '</span>' : '');
+    txt.dataset.text = s.text || '';
+    txt.textContent = s.text || '';
   }
-  function plainOf(i) { return (state[i].text || '') + (hasInter(i) ? markL() + state[i].interim + markR() : ''); }
-
-  function updatePin(i) {
-    const line = lines[i], win = wins[i], mk = mks[i];
-    const v = markL().trim();
-    if (!isTicker(i) || !hasInter(i) || !v || line.classList.contains('is-empty')) {
-      if (line.classList.contains('is-over')) { line.classList.remove('is-over'); paint(i, false); }
-      return;
-    }
-    paint(i, false);                                        // 判定は必ずマーカー込みの状態で
-    const over = win.scrollWidth > win.clientWidth + 1;
-    line.classList.toggle('is-over', over);
-    if (!over) return;
-    if (mk.dataset.text !== v) { mk.textContent = v; mk.dataset.text = v; }
-    line.style.setProperty('--mkw', (mk.offsetWidth || 0) + 'px');
-    paint(i, true);                                         // 本文から '<<' を外し，左端のマーカーへ渡す
-  }
+  function plainOf(i) { return state[i].text || ''; }
 
   // ---- 声の大きさ（認識中の行だけ．確定済みの行は動かさない） ----
   let loudTimer = null, lastLv = 0;
   function setLoud(v) {
     lastLv = Number(v) || 0;
-    const line = lines[0], live = !!cfg.loudReact && hasInter(0) && !line.classList.contains('is-empty');
+    const line = lines[0], live = !!cfg.loudReact && state[0].speaking && !line.classList.contains('is-empty');
     line.classList.toggle('loud-live', live);
     line.style.setProperty('--lv', live ? Math.max(0, Math.min(1, Number(v) || 0)).toFixed(3) : '0');
     if (live) {
@@ -198,19 +161,17 @@
     const line = lines[i], txt = txts[i];
     const plain = plainOf(i);
     // 内容が同じなら DOM を触らない（OBS 定期同期の再送で再描画・アニメが起きないように）．
-    // ただし窓幅が変わっている可能性があるので，左マーカーの判定だけはやり直す．フェード中は消去を中断して再表示する
-    if (!animate && plain === (txt.dataset.full || '') && line.classList.contains('is-empty') === !plain && !line.classList.contains('fade-out')) { updatePin(i); return; }
+    // フェード中の行は消去を中断して再表示する
+    if (!animate && plain === (txt.dataset.full || '') && line.classList.contains('is-empty') === !plain && !line.classList.contains('fade-out')) return;
     line.classList.remove('fade-out');
     txt.dataset.full = plain;
     if (!plain) {
       txt.replaceChildren(); txt.dataset.text = '';
       line.classList.add('is-empty');
-      line.classList.remove('is-over');
       return;
     }
     line.classList.remove('is-empty');
-    paint(i, false);
-    updatePin(i);
+    paint(i);
     if (animate) {
       line.classList.remove('animate'); void line.offsetWidth; line.classList.add('animate');
     }
@@ -225,11 +186,11 @@
       case 'text': {
         const i = msg.slot | 0; if (i < 0 || i > 3) return;
         state[i].text = msg.text || '';
-        state[i].interim = msg.interim || '';
-        render(i, isTicker(i) ? false : !!msg.animate);   // 1行表示では出現アニメは行全体が動いて見づらいので使わない
+        render(i, isTicker(i) ? false : !!msg.animate);
         if (i === 0) setLoud(lastLv);
         break;
       }
+      case 'activity': state[0].speaking = !!msg.speaking; setLoud(lastLv); break;
       case 'clear': {
         // slots が空配列（旧経路で数値配列が落ちた場合）や未指定なら全行
         let slots = Array.isArray(msg.slots) ? msg.slots.map(Number).filter(i => i >= 0 && i <= 3) : [];
@@ -238,8 +199,8 @@
         slots.forEach(i => {
           if (msg.soft) {
             lines[i].classList.add('fade-out');
-            setTimeout(() => { if (lines[i].classList.contains('fade-out')) { state[i] = { text: '', interim: '' }; render(i, false); } }, 360);
-          } else { state[i] = { text: '', interim: '' }; render(i, false); }
+            setTimeout(() => { if (lines[i].classList.contains('fade-out')) { state[i] = { text: '', speaking: false }; render(i, false); } }, 360);
+          } else { state[i] = { text: '', speaking: false }; render(i, false); }
         });
         setLoud(lastLv);
         break;
@@ -300,8 +261,6 @@
   if (isPreview) document.addEventListener('click', () => { try { window.parent.postMessage({ jimakuChanEvent: 'click' }, '*'); } catch (e) {} });
   // ホストに設定を要求（同一ブラウザ内）
   reply({ type: 'hello', inOBS, preview: isPreview });
-
-  window.addEventListener('resize', () => { for (let i = 0; i < 4; i++) updatePin(i); });
 
   window.jimakuOverlay = { handle, applyConfig, getConfig: () => cfg };
 })();

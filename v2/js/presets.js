@@ -23,13 +23,11 @@
     wordBoost: '', wordBoostStrength: 5,
     // 翻訳
     trans: ['en', 'none', 'none'], translationMethod: 'chrome', gasKey: '',
-    transLive: true, transLiveInterval: 1000,   // 逐次翻訳：話している途中の文も訳して翻訳行を書き換える（既定オン・Chrome 内蔵翻訳のとき）
-    transLiveGas: false,                        // GAS での逐次翻訳：回数制限があるので既定オフ．注意の確認を経てオンにした人だけ
     // 見た目
     theme: 'outline', anim: 'none', boxColor: 'rgba(0,0,0,0.55)', boxRadius: 12, strokeMode: 'round',
     lines: [line({ font: 'Noto Sans HK' }), line(), line(), line()],
     bgcolor: '#00ff00', bgTransparent: true, textAlign: 'center', vAlign: 'bottom', whiteSpace: 'normal',
-    lineSpacing: [0, 0, 0], interimLeft: ' << ', interimRight: ' >>', interimOpacity: 100,
+    lineSpacing: [0, 0, 0],
     loudReact: false, loudStrength: 'mid',   // 声の大きさで字幕が反応（既定オフ）
     // フィルタ・辞書
     filterOn: true, extraBad: '', extraGood: '', wordReplace: '',
@@ -54,7 +52,7 @@
                 lines: [line({ font: 'Zen Kaku Gothic New', size: 27, weight: 700, color: '#e2e8f0', strokeColor: '#1a202c', strokeWidth: 3 }), line({ font: 'Zen Kaku Gothic New', size: 23, weight: 700, color: '#81e6d9', strokeColor: '#1a202c', strokeWidth: 3 }), line(), line()] } },
     rainbow:  { name: '🌈 レインボー', settings: { theme: 'glow', anim: 'pop', timer: 5500,
                 lines: [line({ font: 'Dela Gothic One', size: 29, weight: 800, strokeColor: '#ff0080' }), line({ font: 'Dela Gothic One', size: 25, weight: 800, color: '#00ff80', strokeColor: '#ff8000', strokeWidth: 5 }), line({ size: 25, weight: 800, color: '#8080ff', strokeColor: '#ff0080', strokeWidth: 5 }), line()] } },
-    twitch_stream: { name: '🎥 Twitch配信用', settings: { shortPause: 1000, timer: 5000, transLive: true, transLiveInterval: 1000, transLiveGas: false,
+    twitch_stream: { name: '🎥 Twitch配信用', settings: { shortPause: 1000, timer: 5000,
                 theme: 'box', anim: 'fade', textAlign: 'center', vAlign: 'bottom', boxColor: 'rgba(39, 24, 52, 0.88)', boxRadius: 12,
                 lines: [line({ font: 'Noto Sans HK', size: 28, weight: 700, color: '#ffffff', strokeColor: '#271834', strokeWidth: 0 }), line({ font: 'M PLUS Rounded 1c', size: 23, weight: 600, color: '#d8b4fe', strokeColor: '#271834', strokeWidth: 0 }), line(), line()] } },
     custom1:  { name: '🔧 カスタム１', settings: {} },
@@ -108,8 +106,6 @@
       vAlign: s.v_align === 'top' ? 'top' : (s.v_align === 'center' ? 'middle' : 'bottom'),
       whiteSpace: s.whiteSpace === 'nowrap' ? 'nowrap' : 'normal',
       lineSpacing: [num(s.line_spacing_1, 0), num(s.line_spacing_2, 0), num(s.line_spacing_3, 0)],
-      interimLeft: s.interim_marker_left !== undefined ? s.interim_marker_left : ' << ',
-      interimRight: s.interim_marker_right !== undefined ? s.interim_marker_right : ' >>',
       filterOn: !(s.anti_sexual === true || s.anti_sexual === 'true'),   // v1: チェックON=やめる
       wordReplace: s.word_replace_rules || '',
     };
@@ -148,6 +144,15 @@
       if (preset.settings.lines[0].font === undefined) preset.settings.lines[0].font = 'M PLUS Rounded 1c';
     }
     d.defaultsRev = 5;
+  }
+  function migrateConfirmedCaptionSettings(d) {
+    const removed = ['transLive', 'transLiveGas', 'transLiveInterval', 'interimLeft', 'interimRight', 'interimOpacity'];
+    for (const preset of Object.values(d.presets)) {
+      const settings = preset && preset.settings;
+      if (!settings || typeof settings !== 'object' || Array.isArray(settings)) continue;
+      removed.forEach(key => { delete settings[key]; });
+    }
+    d.defaultsRev = Math.max(Number(d.defaultsRev) || 0, 6);
   }
 
   // ---- ストア -----------------------------------------------------------
@@ -189,17 +194,9 @@
         }
         d.defaultsRev = 2;
       }
-      // 既定値の改訂（rev3, 2026-11-27）：逐次翻訳の既定をオンに変更．公開直後（既定オフ）の数時間に保存された値にも false が入っているので，
-      // 既存の利用者も一度だけオンにそろえる（その後に利用者がオフにした場合はそのまま尊重する）
-      if (!(d.defaultsRev >= 3)) {
-        for (const p of Object.values(d.presets)) {
-          const s = p && p.settings; if (!s) continue;
-          if (s.transLive === false) s.transLive = true;
-        }
-        d.defaultsRev = 3;
-      }
       migrateRecognitionDefaults(d, presetIds);
       migrateRecognitionFontDefault(d, presetIds);
+      migrateConfirmedCaptionSettings(d);
       migrateRecogInData(d);
       this.data = d;
       this.save();
@@ -268,6 +265,7 @@
       if (!this.data.presets[this.data.current]) this.data.current = 'default';
       migrateRecognitionDefaults(this.data, importedPresetIds);
       migrateRecognitionFontDefault(this.data, importedPresetIds);
+      migrateConfirmedCaptionSettings(this.data);
       migrateRecogInData(this.data);
       this.save();
       return this.get(this.data.current);

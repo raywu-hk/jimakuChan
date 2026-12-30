@@ -14,9 +14,10 @@ async function open(browser, init) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, permissions: ['microphone'] });
   const p = await ctx.newPage();
   const errs = []; p.on('pageerror', e => errs.push(e.message));
-  await p.addInitScript(fake);
-  if (init) await p.addInitScript(init);
+  const setup = `try { localStorage.setItem('jimakuChan_v2_presets', JSON.stringify({ presets: { twitch_stream: { name: 'Twitch', settings: { recog: 'ja', recogModel: 'cloud', autoStart: true } } }, current: 'twitch_stream', defaultsRev: 6 })); } catch (e) {}`;
+  await p.addInitScript(`${fake}\n${setup}\n${init || ''}`);
   await p.goto(root + 'index.html'); await p.waitForTimeout(2500);
+  await p.waitForFunction(() => window.__srStarts && window.__srStarts.length > 0, undefined, { timeout: 10000 });
   return { ctx, p, errs };
 }
 const lastStart = p => p.evaluate(() => { const a = window.__srStarts, l = a[a.length - 1]; return l && Object.assign({ rawId: window.jimakuApp.engine.mic.track.id }, l); });
@@ -74,15 +75,15 @@ const isProc = s => s && /Destination/i.test(s.label) && s.id !== s.rawId;
   // (4) ミュート
   const frame = () => p.frames().find(f => /overlay\.html/.test(f.url()));
   const line0 = () => frame().evaluate(() => document.getElementById('line0').querySelector('.txt').textContent);
-  p.evaluate(() => window.__fakeSR.say('ミュートの試験につかう長めの文章をゆっくり話します', { cps: 4 })).catch(() => {});   // 確定まで resolve しないので await しない
+  p.evaluate(() => window.__fakeSR.say('ミュートの試験につかう長めの文章をゆっくり話します', { cps: 1 })).catch(() => {});
   await p.waitForTimeout(1500);
-  check((await line0()).length > 0, '(4) 途中結果が overlay に出ている: ' + (await line0()));
+  check((await line0()) === '', '(4) 発話途中の認識文字は overlay に表示しない');
   await p.click('#btnMute'); await p.waitForTimeout(500);
-  check((await line0()) === '', '(4) ミュートで途中結果が消えた');
+  check((await line0()) === '', '(4) ミュートで字幕を表示しない');
   check(await p.evaluate(() => !document.getElementById('micMuted').hidden), '(4) 「ミュート中」表示');
   check(await p.evaluate(() => window.jimakuApp.engine.mic.track.enabled === false && window.jimakuApp.engine.mic._mute.gain.value < 0.05), '(4) track.enabled=false かつミュート用 gain 0');
   await p.waitForTimeout(3000);
-  check((await line0()) === '', '(4) ミュート中は後から届いた結果も表示しない');
+  check((await line0()) === '', '(4) ミュート中は後から届く途中結果も表示しない');
   await p.keyboard.press('Control+Shift+M'); await p.waitForTimeout(500);
   check(await p.evaluate(() => !window.jimakuApp.engine.muted && document.getElementById('micMuted').hidden && window.jimakuApp.engine.mic.track.enabled), '(4) Ctrl+Shift+M で解除（ショートカット）');
   await p.keyboard.press('Control+Shift+M'); await p.waitForTimeout(300);
@@ -95,6 +96,7 @@ const isProc = s => s && /Destination/i.test(s.label) && s.id !== s.rawId;
   check(await p.evaluate(() => window.__lv.length) === 0, '(2) 声量反応オフでは level を送らない');
   await p.evaluate(() => { const e = document.querySelector('[data-bind="loudReact"]'); e.checked = true; e.dispatchEvent(new Event('change', { bubbles: true })); });
   await p.waitForTimeout(250);
+  await p.evaluate(() => window.jimakuApp.showLine(0, '確定した字幕', false));
   p.evaluate(() => window.__fakeSR.say('叫ぶと字幕が大きくなるかどうかを試すための長い文章です', { cps: 3 })).catch(() => {});
   await p.waitForTimeout(3500);
   const lvs = await p.evaluate(() => window.__lv.slice());
@@ -114,7 +116,8 @@ const isProc = s => s && /Destination/i.test(s.label) && s.id !== s.rawId;
     lines: [{ font: 'M PLUS Rounded 1c', size: 30, weight: 900, color: '#fff', strokeColor: '#c2185b', strokeWidth: 7 }, { font: 'M PLUS Rounded 1c', size: 24, weight: 800, color: '#ffe066', strokeColor: '#000', strokeWidth: 5 }] };
   const H = m => p.evaluate(m => window.jimakuOverlay.handle(m), m);
   await H({ type: 'config', config: cfg });
-  await H({ type: 'text', slot: 0, text: '', interim: 'うおおおお！！ぜんぶ倒したぞー！' });
+  await H({ type: 'text', slot: 0, text: 'うおおおお！！ぜんぶ倒したぞー！' });
+  await H({ type: 'activity', speaking: true });
   await H({ type: 'text', slot: 1, text: 'Whoooa! I beat them all!' });
   const get = () => p.evaluate(() => { const l = document.getElementById('line0'); return { tf: getComputedStyle(l).transform, lv: l.style.getPropertyValue('--lv'), cls: l.className, origin: getComputedStyle(l).transformOrigin, l1: getComputedStyle(document.getElementById('line1')).transform }; });
   await H({ type: 'level', v: 0 }); await p.waitForTimeout(300);
@@ -127,16 +130,17 @@ const isProc = s => s && /Destination/i.test(s.label) && s.id !== s.rawId;
   await H({ type: 'level', v: 0.6 }); await p.waitForTimeout(250);
   await p.screenshot({ path: shot('loud_overlay.png') });
   // 確定すると反応を止める（古い行は揺らさない）
-  await H({ type: 'text', slot: 0, text: 'ぜんぶ倒したぞー！', interim: '' });
+  await H({ type: 'text', slot: 0, text: 'ぜんぶ倒したぞー！' });
+  await H({ type: 'activity', speaking: false });
   check(!(await get()).cls.includes('loud-live'), '(2) 確定済みの行は動かさない');
   // 配置に合わせた transform-origin
   await H({ type: 'config', config: Object.assign({}, cfg, { textAlign: 'left', vAlign: 'top' }) });
-  await H({ type: 'text', slot: 0, text: '', interim: 'ひだりうえ' }); await H({ type: 'level', v: 1 }); await p.waitForTimeout(200);
+  await H({ type: 'text', slot: 0, text: 'ひだりうえ' }); await H({ type: 'activity', speaking: true }); await H({ type: 'level', v: 1 }); await p.waitForTimeout(200);
   const lt = (await get()).origin;
   check(/^0px 0px$/.test(lt), '(2) transform-origin が配置（左・上）に合う: ' + lt);
   // オフなら無視
   await H({ type: 'config', config: Object.assign({}, cfg, { loudReact: false }) });
-  await H({ type: 'text', slot: 0, text: '', interim: 'オフ' }); await H({ type: 'level', v: 1 }); await p.waitForTimeout(200);
+  await H({ type: 'text', slot: 0, text: 'オフ' }); await H({ type: 'activity', speaking: true }); await H({ type: 'level', v: 1 }); await p.waitForTimeout(200);
   check((await get()).tf === 'none', '(2) loudReact オフでは level を無視');
   check(errs.length === 0, 'overlay pageerror なし ' + errs.join('|'));
   await ctx.close(); await browser.close();

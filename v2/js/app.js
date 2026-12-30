@@ -25,12 +25,12 @@
     recognizer: null, translator: new window.JimakuTranslator(), obs: new window.ObsClient(),
     filterRecog: null, filterTrans: [null, null, null], replaceRules: [],
     running: false,
-    lastFinal: '', interim: '', welcome: false,   // welcome: 起動時のタイトル表示中（喋るまで消さない）
+    lastFinal: '', speaking: false, welcome: false,   // welcome: 起動時のタイトル表示中（喋るまで消さない）
     speechTimer: null, transTimer: null, speechTimerStart: 0, transTimerStart: 0, barRAF: null,
     popup: null, bc: null,
     mic: window.JimakuMic ? new window.JimakuMic() : null, trackSupported: null, micOpenGen: 0,   // trackSupported: start(track) 対応可否（null=未判定）
-    interimThrottle: [0, 0, 0, 0], interimTrail: [null, null, null, null], muted: false, loudTimer: null, lastLv: 0, loudSent: -1, loudAt: 0,
-    shown: [0, 1, 2, 3].map(() => ({ text: '', interim: '' })),   // 各行の現在の表示内容（再送・OBS 同期用）
+    muted: false, loudTimer: null, lastLv: 0, loudSent: -1, loudAt: 0,
+    shown: [0, 1, 2, 3].map(() => ({ text: '' })),   // 各行の現在の確定表示内容（再送・OBS 同期用）
   };
   try { engine.bc = new BroadcastChannel('jimakuChan'); } catch (e) {}
 
@@ -110,7 +110,7 @@
     return {
       bgcolor: S.bgcolor, bgTransparent: S.bgTransparent, textAlign: S.textAlign, vAlign: S.vAlign, whiteSpace: S.whiteSpace,
       theme: S.theme, anim: S.anim, boxColor: S.boxColor, boxRadius: S.boxRadius, strokeMode: S.strokeMode || 'round',
-      lines: S.lines, lineSpacing: S.lineSpacing, interimLeft: S.interimLeft, interimRight: S.interimRight, interimOpacity: S.interimOpacity,
+      lines: S.lines, lineSpacing: S.lineSpacing,
       loudReact: !!S.loudReact, loudStrength: S.loudStrength || 'mid',
       ts: Date.now(),   // 新旧判定用（overlay は URL の cfg と保存済み設定のうち新しい方を使う）
     };
@@ -144,30 +144,26 @@
   }, 120);
 
   // ---- 行の表示 ---------------------------------------------------------
-  function showLine(slot, text, interim = '', animate = false, replace = false) {
-    const msg = { type: 'text', slot, text, interim, animate, replace };   // replace: 再送・タイトル用の目印（表示側では通常の置き換えと同じ）
-    engine.shown[slot] = { text, interim };
+  function showLine(slot, text, animate = false, replace = false) {
+    const msg = { type: 'text', slot, text, animate, replace };
+    engine.shown[slot] = { text };
     sendLocal(msg);
-    // OBS: 途中結果は間引く（ただし最後の状態は必ず届くよう，間引いた分は少し後に送り直す）．
-    // 間引きは行ごと：逐次翻訳では翻訳行にも途中結果が流れるので，別の行の送り直しを打ち消さないようにする
-    const now = Date.now();
-    clearTimeout(engine.interimTrail[slot]); engine.interimTrail[slot] = null;
-    if (interim && now - engine.interimThrottle[slot] < 120) {
-      engine.interimTrail[slot] = setTimeout(() => { engine.interimTrail[slot] = null; const cur = engine.shown[slot]; engine.interimThrottle[slot] = Date.now(); sendObs({ type: 'text', slot, text: cur.text, interim: cur.interim, animate: false, replace: true }); }, 130);
-      return;
-    }
-    engine.interimThrottle[slot] = now;
     sendObs(msg);
     // テキストソース（任意）
     const name = S.obs.textSources && S.obs.textSources[slot];
-    if (name && engine.obs.connected && !interim) engine.obs.setText(name, text).catch(() => {});
+    if (name && engine.obs.connected) engine.obs.setText(name, text).catch(() => {});
+  }
+  function setSpeechActive(speaking) {
+    if (engine.speaking === speaking) return;
+    engine.speaking = speaking;
+    broadcast({ type: 'activity', speaking });
   }
   // 起動時のタイトル表示（v1 と同じく，喋るまで出しっぱなし）
   function welcomeLines() { return ['[' + t('appName') + ' v2 (Ver:' + VERSION + ')]', '[' + t('devs') + ']']; }
   function showWelcome() {
     engine.welcome = true;
     const w = welcomeLines();
-    showLine(0, w[0], '', true, true); showLine(1, w[1], '', true, true);
+    showLine(0, w[0], true, true); showLine(1, w[1], true, true);
   }
   function endWelcome() {
     if (!engine.welcome) return;
@@ -177,10 +173,12 @@
   /** 新しく現れた表示先（プレビュー再読込・表示ウィンドウ・OBS 接続）へ現在の表示内容を送り直す．
    *  all=true なら空の行も送る（OBS 定期同期：取りこぼした消去・確定を修復する．表示側は内容が同じなら再描画しない） */
   function resendState(send, all = false) {
-    engine.shown.forEach((c, slot) => { if (all || c.text || c.interim) send({ type: 'text', slot, text: c.text, interim: c.interim, animate: false, replace: true }); });
+    engine.shown.forEach((c, slot) => { if (all || c.text) send({ type: 'text', slot, text: c.text, animate: false, replace: true }); });
+    send({ type: 'activity', speaking: engine.speaking });
   }
   function clearLines(slots, soft = true) {
-    slots.forEach(i => { engine.shown[i] = { text: '', interim: '' }; });
+    if (slots.includes(0)) setSpeechActive(false);
+    slots.forEach(i => { engine.shown[i] = { text: '' }; });
     broadcast({ type: 'clear', slots, soft });
     if (engine.obs.connected) slots.forEach(i => { const n = S.obs.textSources && S.obs.textSources[i]; if (n) engine.obs.setText(n, '').catch(() => {}); });
   }
@@ -332,106 +330,17 @@
     });
     R.addEventListener('noresult', () => { toast(t('msgNoResult'), 'err'); $('#engineStatus').textContent = t('msgNoResult'); $('#btnNoResultHelp').hidden = false; });
     window.JimakuRecognizer.bindResultEvents(R, {
-      onInterim: detail => { clearNoResultUI(); if (!engine.muted) onInterim(detail.text, tinyAsr); },
+      onInterim: detail => { clearNoResultUI(); if (!engine.muted) onInterim(detail.text); },
       onFinal: detail => { clearNoResultUI(); if (!engine.muted) onFinal(detail.text, detail, tinyAsr); },
     });
     engine.recognizer = R;
     return R;
   }
-  function onInterim(text, tinyAsr = false) {
-    let replaced = applyReplace(tidy(text));
-    if (tinyAsr) replaced = replaced.replace(/\.$/, '');
-    const shown = filt(engine.filterRecog, replaced);
-    engine.interim = shown;
-    if (!shown) return;
+  function onInterim(text) {
+    if (!String(text || '').trim()) return;
     endWelcome();
-    if (engine.speechTimer) stopSpeechTimer();      // 話している間は消さない
-    showLine(0, '', shown, false);                    // 途中結果だけを表示（前の文は消す）
-    liveQueue(replaced);                              // 逐次翻訳（オンのときだけ）
-  }
-  // ---- 逐次翻訳：話している途中の文も訳して，翻訳行を「途中結果」として書き換えていく ----
-  // 認識の途中結果は 1 秒に何度も来るので，翻訳は同時に 1 本だけ走らせ，待っている間に来た分は最新の 1 つだけ残す（古い途中結果は訳さない）．
-  // 確定したら onFinal が今までどおり全文を訳し直して置き換える．確定・停止・ミュートの時点で走っていた途中の訳は捨てる（gen で判定）
-  // 翻訳行の書き換えが速すぎると読めないので，更新間隔（S.transLiveInterval，既定 1 秒）より短い間隔では訳さない．
-  // 複数言語は 1 回分をまとめて訳し，同じ瞬間にそろって書き換える（言語ごとに表示の仕方が変わらないように）．
-  // 重さの抑え方：(1) 開始間隔は更新間隔以上（下限 250ms）(2) 前の翻訳にかかった時間と同じだけ休んでから次を始める
-  // （3 言語同時や遅い PC では自動で間隔が広がり，翻訳に使う時間は多くても全体の半分．休みの上限は 2 秒）
-  // GAS（回数制限あり）：既定オフ（S.transLiveGas）．注意の確認を経てオンにした人だけ．回数を抑えるため開始間隔は 2 秒以上，失敗したら 30 秒休む
-  const LIVE_MIN_INTERVAL = 250, LIVE_MAX_REST = 2000, LIVE_GAS_MIN_INTERVAL = 2000, LIVE_GAS_FAIL_REST = 30000;
-  const liveVia = () => engine.translator.liveVia;
-  const liveInterval = () => Math.max(liveVia() === 'gas' ? LIVE_GAS_MIN_INTERVAL : LIVE_MIN_INTERVAL, Number(S.transLiveInterval) || 0);
-  const live = { busy: false, pending: null, sent: '', gen: 0, lastAt: 0, nextAt: 0, timer: null, holdUntil: 0, held: null, holdTimer: null, raw: {} };
-  // 読みやすさの工夫（2026-11-28）
-  // (a) 確定訳の最低表示時間：確定訳が出てからしばらく（訳の長さに応じて 1〜3 秒）は，次の文の途中の訳で上書きしない．
-  //     その間に届いた途中の訳は最新の 1 つだけ取っておき，時間が来たら出す．次の確定訳は待たずに出す
-  // (b) 途中の訳の末尾を出さない：書き換わるのはほとんど訳の末尾なので，最後の 2 語（日本語・中国語などは 4 文字）を隠して，見えている部分を安定させる
-  const LIVE_HOLD_MIN = 1000, LIVE_HOLD_MAX = 3000, LIVE_HOLD_PER_UNIT = 60, LIVE_MASK_WORDS = 2, LIVE_MASK_CHARS = 4;
-  function liveHoldMs(text) {
-    let u = 0; for (const ch of String(text || '')) u += ch.codePointAt(0) > 0x2e7f ? 2 : 1;   // 全角は 2 と数える
-    return Math.max(LIVE_HOLD_MIN, Math.min(LIVE_HOLD_MAX, u * LIVE_HOLD_PER_UNIT));
-  }
-  function liveMask(text, lang) {
-    if (/^(ja|zh|th|lo|km|my)/i.test(lang || '')) return Array.from(text).slice(0, -LIVE_MASK_CHARS).join('');   // 空白で区切らない言語
-    return text.trim().split(/\s+/).slice(0, -LIVE_MASK_WORDS).join(' ');
-  }
-  function liveShow(results) {
-    let any = false;
-    results.forEach(r => {
-      if (!r.ok || !r.text || S.trans[r.slot] !== r.lang) return;
-      const full = filt(engine.filterTrans[r.slot], r.text);
-      const part = r.via === 'same' ? full : liveMask(full, r.lang);
-      if (!part) return;                              // 隠したら何も残らない：行は今のまま
-      live.raw[r.slot + 1] = full;                    // 確定訳が出せなかったときに使う（隠していない全文）
-      showLine(r.slot + 1, '', part, false); any = true;
-    });
-    if (any && engine.transTimer) stopTransTimer();   // 話している間は翻訳も消さない
-  }
-  const liveOn = () => { const v = liveVia(); return (v === 'chrome' ? !!S.transLive : v === 'gas' ? !!S.transLiveGas : false) && S.trans.some(x => x && x !== 'none'); };
-  function liveQueue(text) {
-    if (!text || !liveOn() || text === live.sent) return;
-    live.pending = text;
-    livePump();
-  }
-  async function livePump() {
-    if (live.busy || live.pending == null) return;
-    const wait = Math.max(live.lastAt + liveInterval(), live.nextAt) - Date.now();
-    if (wait > 0) { if (!live.timer) live.timer = setTimeout(() => { live.timer = null; livePump(); }, wait); return; }
-    const text = live.pending, gen = live.gen;
-    live.pending = null; live.sent = text; live.busy = true; live.lastAt = Date.now();
-    let results = [];
-    try { results = await engine.translator.translateLive(text, S.recog, S.trans.slice(), !!S.transLiveGas); } catch (e) { /* 途中の訳は失敗しても何もしない */ }
-    live.busy = false;
-    live.nextAt = Date.now() + Math.min(LIVE_MAX_REST, Date.now() - live.lastAt);
-    if (results.some(r => r.via === 'gas')) {
-      updateTransCount();                                                             // GAS は途中の訳も回数に数える
-      if (results.some(r => !r.ok)) live.nextAt = Date.now() + LIVE_GAS_FAIL_REST;    // 上限・通信エラー：しばらく途中の訳を休む（確定後の翻訳は続ける）
-    }
-    if (gen === live.gen && engine.running && !engine.muted && liveOn()) {
-      const wait = live.holdUntil - Date.now();
-      if (wait > 0) {
-        // 前の文の確定訳を読む時間：最新の途中の訳だけ取っておき，時間が来たら出す（liveReset で捨てられる）
-        live.held = results;
-        if (!live.holdTimer) live.holdTimer = setTimeout(() => {
-          live.holdTimer = null; const h = live.held; live.held = null;
-          if (h && engine.running && !engine.muted && liveOn()) liveShow(h);
-        }, wait);
-      } else liveShow(results);
-    }
-    livePump();
-  }
-  /** 途中の訳を打ち切る（確定・停止・ミュート・設定変更）．clear=true なら翻訳行に残っている途中の訳も消す */
-  function liveReset(clear) {
-    live.gen++; live.pending = null; live.sent = '';
-    clearTimeout(live.timer); live.timer = null;
-    live.held = null; clearTimeout(live.holdTimer); live.holdTimer = null;
-    if (clear) live.raw = {};
-    if (clear) { const s = [1, 2, 3].filter(i => engine.shown[i].interim); if (s.length) clearLines(s, false); }
-  }
-  /** 確定後の翻訳が出せなかった行：途中の訳が残っていればそれを確定扱いにする（印が付いたまま残り続けないように） */
-  function liveSettle(slots) {
-    let any = false;
-    slots.forEach(i => { const c = engine.shown[i]; if (c.interim) { showLine(i, live.raw[i] || c.interim, '', false); any = true; } });
-    return any;
+    if (engine.speechTimer) stopSpeechTimer();
+    setSpeechActive(true);
   }
 
   async function onFinal(text, detail = {}, tinyAsr = false) {
@@ -440,16 +349,15 @@
     if (tinyAsr) replaced = replaced.replace(/\.$/, '');
     const shown = filt(engine.filterRecog, replaced);
     endWelcome();
-    liveReset(false);
-    const liveGenAtFinal = live.gen;
-    const replaceVisibleTinyAsrInterim = tinyAsr && !!engine.shown[0].interim;
-    engine.lastFinal = shown; engine.interim = '';
-    showLine(0, shown, '', !replaceVisibleTinyAsrInterim, correction);
+    setSpeechActive(false);
+    engine.lastFinal = shown;
+    const animate = !(tinyAsr && correction);
+    showLine(0, shown, animate, correction);
     startSpeechTimer();
     if (S.bouyomi && window.BouyomiChanClient) { try { new BouyomiChanClient().talk(shown); } catch (e) {} }
     // 翻訳
     const targets = S.trans.slice();
-    if (!targets.some(x => x && x !== 'none')) { liveReset(true); return; }
+    if (!targets.some(x => x && x !== 'none')) return;
     const seq = ++utteranceSeq;
     setPill('#pillTrans', 'busy', t('pillTransBusy'));
     const results = await engine.translator.translateAll(replaced, S.recog, targets);
@@ -458,13 +366,10 @@
     results.forEach(r => {
       const slot = r.slot + 1;
       if (r.ok) {
-        const replaceVisibleInterim = !!engine.shown[slot].interim;
-        showLine(slot, filt(engine.filterTrans[r.slot], r.text), '', !replaceVisibleInterim, correction); any = true;
+        showLine(slot, filt(engine.filterTrans[r.slot], r.text), animate, correction); any = true;
       }
-      else if (live.gen === liveGenAtFinal && liveSettle([slot])) any = true;   // 逐次翻訳：次の発話がまだ始まっていなければ途中の訳を残す
     });
     if (any) startTransTimer();
-    if (any) live.holdUntil = Date.now() + Math.max(...[1, 2, 3].map(i => liveHoldMs(engine.shown[i].text)));   // 逐次翻訳：この確定訳を読む時間を確保する
     const bad = results.filter(r => !r.ok);
     setPill('#pillTrans', bad.length ? 'err' : 'on', bad.length ? (bad[0].error || 'error') : (results[0].via === 'chrome' ? 'Chrome' : results[0].via === 'gas' ? 'GAS' : t('pillTransIdle')));
     updateTransCount();
@@ -478,13 +383,13 @@
   function setRunning(on, keepTab) {
     engine.running = on;
     $('#btnStart').hidden = on; $('#btnStop').hidden = !on;
-    if (!on) { if (engine.mic) engine.mic.close(keepTab); setMicPill({ running: false, listening: false }); stopSpeechTimer(); clearTimeout(engine.transTimer); engine.transTimer = null; liveReset(true); }
+    if (!on) { setSpeechActive(false); if (engine.mic) engine.mic.close(keepTab); setMicPill({ running: false, listening: false }); stopSpeechTimer(); clearTimeout(engine.transTimer); engine.transTimer = null; }
     syncLoudTimer();
   }
   async function startEngine() {
     if (engine.running) return;
     setRunning(true);
-    engine.lastFinal = ''; engine.interim = '';
+    engine.lastFinal = ''; setSpeechActive(false);
     if (!engine.welcome) clearLines([0, 1, 2, 3], false);
     // マイクを先に取り，その track で認識を始める（許可ダイアログが二重に出ない）
     const gen = ++engine.micOpenGen;
@@ -630,7 +535,7 @@
     if (engine.muted === on) return;
     engine.muted = on;
     if (engine.mic) engine.mic.configure({ muted: on });
-    if (on) { engine.interim = ''; engine.lastFinal = ''; liveReset(false); stopSpeechTimer(); clearTimeout(engine.transTimer); engine.transTimer = null; clearLines([0, 1, 2, 3], false); }
+    if (on) { setSpeechActive(false); engine.lastFinal = ''; stopSpeechTimer(); clearTimeout(engine.transTimer); engine.transTimer = null; clearLines([0, 1, 2, 3], false); }
     // start(track) 未対応の Chrome：認識そのものを止める／再開する
     if (engine.running && noTrack() && engine.recognizer) { if (on) engine.recognizer.stop(); else engine.recognizer.start(); }
     updateMuteUI();
@@ -721,10 +626,6 @@
     st.textContent = ok ? t('chromeApiOk') : t('chromeApiNo');
     st.className = 'status ' + (ok ? 'ok' : 'warn');
     $('#rowGas').style.opacity = (S.translationMethod === 'gas' || !ok) ? 1 : .6;
-    // 逐次翻訳：GAS で訳すときは別のチェック（既定オフ・注意の確認つき）を出す．Chrome 内蔵のチェックとは別々に覚える
-    const via = tr.liveVia;
-    $('#lblTransLive').hidden = via === 'gas'; $('#lblTransLiveGas').hidden = via !== 'gas';
-    $('#rowTransLive').style.opacity = via ? 1 : .6;
     // モデル状態バッジ
     let needDl = false;
     await Promise.all(S.trans.map(async (l, i) => {
@@ -823,8 +724,8 @@
   }
   async function obsTest() {
     const ok1 = await engine.obs.emitBrowserEvent('jimakuChan', { type: 'config', config: displayConfig() });
-    showLine(0, t('msgTest'), '', true);
-    if (S.trans[0] && S.trans[0] !== 'none') showLine(1, t('msgTestTrans'), '', true);
+    showLine(0, t('msgTest'), true);
+    if (S.trans[0] && S.trans[0] !== 'none') showLine(1, t('msgTestTrans'), true);
     engine.lastFinal = t('msgTest');
     startSpeechTimer(); startTransTimer();
     const st = $('#obsStatus');
@@ -944,12 +845,10 @@
   }
 
   function onSettingChanged(path, el) {
-    // GAS での逐次翻訳：回数制限の注意を読んで，それでもという人だけオンにする
-    if (path === 'transLiveGas' && S.transLiveGas && !window.confirm(t('confirmLiveGas'))) { S.transLiveGas = false; if (el) el.checked = false; }
     syncNums();
     saveSettingsDebounced();
     // 表示に関わるもの → overlay へ
-    if (/^(theme|anim|boxColor|boxRadius|strokeMode|lines|bgcolor|bgTransparent|textAlign|vAlign|whiteSpace|lineSpacing|interim|loud)/.test(path)) pushConfig();
+    if (/^(theme|anim|boxColor|boxRadius|strokeMode|lines|bgcolor|bgTransparent|textAlign|vAlign|whiteSpace|lineSpacing|loud)/.test(path)) pushConfig();
     if (path === 'theme') syncChips('theme');
     if (path === 'loudReact') syncLoudTimer();
     if (/^(recog|shortPause|recogModel|recogMode|wordBoost)/.test(path)) {
@@ -957,7 +856,6 @@
     }
     if (path === 'recogModel' || path === 'recog') { refreshLocalModelUI(); refreshRecogModeUI(); }
     if (/^(recog$|trans\.|translationMethod|gasKey)/.test(path)) refreshTranslatorUI();
-    if (/^(recog$|trans\.|transLive$|transLiveGas$|translationMethod|gasKey)/.test(path)) liveReset(true);   // 逐次翻訳：言語や方式が変わったら途中の訳は捨てる
     if (/^(recog$|trans\.|filterOn|extraBad|extraGood)/.test(path)) rebuildFiltersDebounced();
     if (/^trans\.(\d)/.test(path)) { const k = Number(RegExp.$1); if (!S.trans[k] || S.trans[k] === 'none') clearLines([k + 1], false); }
     if (path === 'wordReplace') { rebuildReplace(); updateFilterTest(); }
@@ -1221,7 +1119,7 @@
     // 秘密のショートカット: Ctrl/Cmd+Shift+D で表示ウィンドウ
     window.addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'd') { e.preventDefault(); openPopup(); } });
 
-    window.jimakuApp = { get S() { return S; }, store, engine, live, showLine, startEngine, stopEngine, displayConfig, overlayUrl };
+    window.jimakuApp = { get S() { return S; }, store, engine, showLine, startEngine, stopEngine, displayConfig, overlayUrl };
   }
 
   document.addEventListener('DOMContentLoaded', init);

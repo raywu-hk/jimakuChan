@@ -198,12 +198,6 @@
         <span class="status" id="chromeApiStatus"></span>
         <button class="btn mini" id="btnDownloadModels" hidden data-i18n="btnDlModels">翻訳モデルをダウンロード</button>
       </div>
-      <div class="row" id="rowTransLive">
-        <label class="switch" id="lblTransLive"><input type="checkbox" data-bind="transLive"> <span data-i18n="transLiveOn">話している途中から翻訳を出す（逐次翻訳）</span></label>
-        <label class="switch" id="lblTransLiveGas" hidden><input type="checkbox" data-bind="transLiveGas"> <span data-i18n="transLiveGasOn">話している途中から翻訳を出す（逐次翻訳・GAS は回数制限に注意）</span></label>
-        <input type="number" class="sm" data-bind="transLiveInterval" min="250" step="250"> <span class="hint" data-i18n="msTransLive">ミリ秒ごとに更新（500:こまめ / 1000:普通 / 2000:ゆっくり）</span>
-      </div>
-      <p class="help" data-i18n="transLiveHelp">認識が確定する前の文も訳して，翻訳の行を書き換えていきます（確定したら全文を訳し直します）．翻訳 1・2・3 は同時にそろって更新します．書き換えが速くて読みにくいときは更新の間隔を長くしてください．Google翻訳 (GAS) は 1 日の回数制限があるので最初はオフです（オンにしても更新は 2 秒に 1 回まで）．</p>
       <div class="row" id="rowGas">
         <label data-i18n="lGasKey">GAS キー</label>
         <input type="text" data-bind="gasKey" class="grow" data-i18n-ph="phGasKey" placeholder="Google Apps Script のデプロイ ID">
@@ -235,10 +229,10 @@
     </div>
 
     <div class="card">
-      <h3><span class="em">🔤</span><span data-i18n="hText">文字</span><small data-i18n="textHelp">認識・翻訳1・2・3 それぞれに設定できます（サイズ 0 でその行を非表示／「1行表示」= 折り返さず最新を右端に，長く喋ると左の「認識途中の印」が左端に残る）</small></h3>
+      <h3><span class="em">🔤</span><span data-i18n="hText">文字</span><small data-i18n="textHelp">認識・翻訳1・2・3 それぞれに設定できます（サイズ 0 でその行を非表示／「1行表示」= 折り返さず最新を右端に）</small></h3>
       <div class="tblwrap">
       <table class="styletbl">
-        <thead><tr><th></th><th data-i18n="thFont">フォント</th><th data-i18n="thColor">文字色</th><th data-i18n="thStrokeColor">フチ色</th><th data-i18n="thSize">サイズ</th><th data-i18n="thWeight">太さ</th><th data-i18n="thStroke">縁取り</th><th data-i18n="thNowrap" title="折り返さず 1 行で表示．最新の結果が右端に見え，認識途中の文が長くなって左の印（既定 &lt;&lt;）が画面の外へ流れ出るときは，その印だけ左端に残ります">1行表示</th></tr></thead>
+        <thead><tr><th></th><th data-i18n="thFont">フォント</th><th data-i18n="thColor">文字色</th><th data-i18n="thStrokeColor">フチ色</th><th data-i18n="thSize">サイズ</th><th data-i18n="thWeight">太さ</th><th data-i18n="thStroke">縁取り</th><th data-i18n="thNowrap" title="折り返さず 1 行で表示し，最新の結果が右端に見えます">1行表示</th></tr></thead>
         <tbody id="styleRows"></tbody>
       </table>
       </div>
@@ -266,13 +260,6 @@
           <span class="hint" data-i18n="gap1">認識→翻訳1</span><input type="range" data-bind="lineSpacing.0" min="0" max="60" style="width:80px"><span class="num" data-num="lineSpacing.0"></span>
           <span class="hint" data-i18n="gap2">翻訳1→2</span><input type="range" data-bind="lineSpacing.1" min="0" max="60" style="width:80px"><span class="num" data-num="lineSpacing.1"></span>
           <span class="hint" data-i18n="gap3">翻訳2→3</span><input type="range" data-bind="lineSpacing.2" min="0" max="60" style="width:80px"><span class="num" data-num="lineSpacing.2"></span>
-        </div>
-        <label data-i18n="lInterim">認識途中の印</label>
-        <div class="row" style="margin:0">
-          <span class="hint" data-i18n="left">左</span><input type="text" data-bind="interimLeft" class="sm" style="width:5em">
-          <span class="hint" data-i18n="right">右</span><input type="text" data-bind="interimRight" class="sm" style="width:5em">
-          <span class="hint" data-i18n="interimHelp">確定前の文字を挟む記号（空欄で印なし）．「1行表示」では左の印が流れて消えないよう左端に残ります</span>
-          <span class="hint" data-i18n="lInterimOpacity">濃さ</span><input type="range" data-bind="interimOpacity" min="20" max="100" step="5" style="width:80px"><span class="num" data-num="interimOpacity"></span><span class="hint">%</span>
         </div>
         <label data-i18n="lLoud">声の大きさ</label>
         <div class="row" style="margin:0">

@@ -80,7 +80,7 @@ const freshPresets = makePresetStore();
 const freshSettings = freshPresets.store.get(freshPresets.store.currentId);
 assert.equal(freshPresets.store.currentId, 'twitch_stream', 'fresh profiles should select the Twitch Stream preset');
 assert.deepEqual([freshSettings.recog, freshSettings.recogModel, freshSettings.autoStart], ['yue-Hant-HK', 'local', false], 'fresh profiles should default to local Cantonese without auto-start');
-assert.deepEqual([freshSettings.shortPause, freshSettings.timer, freshSettings.transLive, freshSettings.transLiveInterval], [1000, 5000, true, 1000], 'Twitch Stream should use the approved speech, display, and live-translation timings');
+assert.deepEqual([freshSettings.shortPause, freshSettings.timer], [1000, 5000], 'Twitch Stream should use the approved pause fallback and caption timer');
 assert.deepEqual([freshSettings.theme, freshSettings.anim, freshSettings.textAlign, freshSettings.vAlign], ['box', 'fade', 'center', 'bottom'], 'Twitch Stream should use a centered lower-third layout');
 assert.match(freshSettings.boxColor, /rgba\(\d+,\s*\d+,\s*\d+,\s*0\.88\)/, 'Twitch Stream should use a translucent dark panel');
 assert.equal(freshSettings.lines[0].font, 'Noto Sans HK', 'fresh profiles should default the recognition line to Noto Sans HK');
@@ -99,7 +99,7 @@ assert.equal(resetSettings.lines[0].font, 'Noto Sans HK', 'reset profiles should
 
 const savedTwitchPredecessor = {
   presets: {
-    gaming: { name: 'Gaming', settings: { shortPause: 875, timer: 4321, transLiveInterval: 2000, marker: 'keep' }, builtin: true, lastModified: null },
+    gaming: { name: 'Gaming', settings: { shortPause: 875, timer: 4321, transLiveInterval: 2000, interimLeft: ' << ', marker: 'keep' }, builtin: true, lastModified: null },
     custom1: { name: 'Saved profile', settings: { shortPause: 625, timer: 8765, transLive: false }, builtin: false, lastModified: null },
   },
   current: 'gaming',
@@ -107,12 +107,12 @@ const savedTwitchPredecessor = {
 };
 const savedV2 = makePresetStore({ jimakuChan_v2_presets: JSON.stringify(savedTwitchPredecessor) });
 assert.equal(savedV2.store.currentId, 'gaming', 'existing v2 profiles should keep the selected preset');
-assert.equal(JSON.stringify(savedV2.store.data.presets.gaming.settings), JSON.stringify(savedTwitchPredecessor.presets.gaming.settings), 'adding Twitch Stream should not rewrite saved Gaming settings');
-assert.equal(JSON.stringify(savedV2.store.data.presets.custom1.settings), JSON.stringify(savedTwitchPredecessor.presets.custom1.settings), 'adding Twitch Stream should not rewrite saved custom settings');
+assert.deepEqual(JSON.parse(JSON.stringify(savedV2.store.data.presets.gaming.settings)), { shortPause: 875, timer: 4321, marker: 'keep' }, 'migration should preserve Gaming choices and remove obsolete caption settings');
+assert.deepEqual(JSON.parse(JSON.stringify(savedV2.store.data.presets.custom1.settings)), { shortPause: 625, timer: 8765 }, 'migration should preserve custom choices and remove obsolete caption settings');
 assert.ok(savedV2.store.data.presets.twitch_stream, 'existing stores should receive the new built-in preset');
 const savedV2Reloaded = makePresetStore({ jimakuChan_v2_presets: savedV2.localStorage.getItem('jimakuChan_v2_presets') });
 assert.equal(savedV2Reloaded.store.currentId, 'gaming', 'reloading existing v2 data should not change the selected preset');
-assert.equal(JSON.stringify(savedV2Reloaded.store.data.presets.gaming.settings), JSON.stringify(savedTwitchPredecessor.presets.gaming.settings), 'reloading should preserve saved Gaming settings');
+assert.deepEqual(JSON.parse(JSON.stringify(savedV2Reloaded.store.data.presets.gaming.settings)), { shortPause: 875, timer: 4321, marker: 'keep' }, 'reloading should preserve migrated Gaming settings');
 const resetGaming = savedV2Reloaded.store.reset();
 assert.equal(savedV2Reloaded.store.currentId, 'gaming', 'reset should keep an existing Gaming selection');
 assert.deepEqual([resetGaming.theme, resetGaming.anim, resetGaming.shortPause, resetGaming.timer], ['outline', 'pop', 1000, 5000], 'reset should restore the selected Gaming preset without selecting Twitch Stream');
@@ -143,7 +143,7 @@ const upgradedImplicit = upgradedPresets.store.get('custom2');
 assert.deepEqual([upgradedImplicit.recog, upgradedImplicit.recogModel, upgradedImplicit.autoStart], ['ja', 'cloud', true], 'profiles without a settings object should retain old effective defaults');
 assert.equal(upgradedImplicit.lines[0].font, 'M PLUS Rounded 1c', 'profiles without a saved recognition font should retain the old implicit font');
 const migratedSnapshot = upgradedPresets.localStorage.getItem('jimakuChan_v2_presets');
-assert.equal(JSON.parse(migratedSnapshot).defaultsRev, 5, 'font migration should advance the defaults revision');
+assert.equal(JSON.parse(migratedSnapshot).defaultsRev, 6, 'caption migration should advance the defaults revision');
 const reloadedPresets = makePresetStore({ jimakuChan_v2_presets: migratedSnapshot });
 assert.deepEqual(
   [reloadedPresets.store.get('default').recog, reloadedPresets.store.get('default').recogModel, reloadedPresets.store.get('default').autoStart],
@@ -278,34 +278,38 @@ const subtitleContext = {
   },
   tidy: text => String(text || '').trim(), applyReplace: text => text,
   filt: (_filter, text) => text,
-  live: { gen: 0, holdUntil: 0 }, liveQueue() {}, liveReset() {}, liveHoldMs: () => 0,
   t: key => key,
+  setSpeechActive: speaking => { subtitleContext.engine.speaking = speaking; },
   endWelcome() {}, showLine: (...args) => {
     subtitleCalls.push(args);
-    subtitleContext.engine.shown[args[0]] = { text: args[1], interim: args[2] };
+    subtitleContext.engine.shown[args[0]] = { text: args[1] };
   },
   startSpeechTimer() {}, setPill() {}, startTransTimer() {}, updateTransCount() {},
 };
 vm.runInNewContext(`let utteranceSeq = 0;\n${tidyFunction[0]}\n${interimHandler[0]}\n${finalHandler[0]}`, subtitleContext);
-subtitleContext.onInterim('途中結果.', true);
-assert.equal(subtitleCalls.at(-1)[2], '途中結果', 'TinyASR source subtitles should hide a trailing period');
-subtitleContext.onInterim('TinyASR v1.2.', true);
-assert.equal(subtitleCalls.at(-1)[2], 'TinyASR v1.2', 'TinyASR source subtitles should keep internal periods');
+subtitleContext.onInterim('途中結果.');
+assert.equal(subtitleCalls.length, 0, 'recognition interim text should not be sent to a subtitle row');
+assert.equal(subtitleContext.engine.speaking, true, 'interim recognition should still signal speech activity');
 await subtitleContext.onFinal('確定結果.', {}, true);
 assert.deepEqual(subtitleCalls.filter(call => call[0] === 0).at(-1).slice(0, 2), [0, '確定結果'], 'TinyASR final subtitles should hide a trailing period');
-assert.equal(subtitleCalls.filter(call => call[0] === 0).at(-1)[3], false, 'TinyASR should not replay an entrance animation when final text replaces visible interim text');
+assert.equal(subtitleCalls.filter(call => call[0] === 0).at(-1)[2], true, 'TinyASR final text should enter on the empty confirmed-only row');
 assert.equal(translationInputs.at(-1), '確定結果', 'TinyASR translation input should hide a trailing period');
-subtitleContext.onInterim('Speech titel', true);
+assert.equal(subtitleContext.engine.speaking, false, 'final recognition should clear speech activity');
+subtitleContext.onInterim('Speech titel');
+assert.deepEqual(subtitleCalls.filter(call => call[0] === 0).at(-1).slice(0, 2), [0, '確定結果'], 'interim corrections should keep the prior confirmed caption visible');
 await subtitleContext.onFinal('Speech title', {}, true);
-assert.deepEqual(subtitleCalls.filter(call => call[0] === 0).at(-1).slice(0, 3), [0, 'Speech title', ''], 'TinyASR EOU should replace the interim subtitle with the corrected final text');
-assert.equal(subtitleCalls.filter(call => call[0] === 0).at(-1)[3], false, 'TinyASR EOU should keep the corrected subtitle visible without replaying fade');
+assert.deepEqual(subtitleCalls.filter(call => call[0] === 0).at(-1).slice(0, 2), [0, 'Speech title'], 'TinyASR EOU should replace the prior confirmed caption with corrected final text');
+assert.equal(subtitleCalls.filter(call => call[0] === 0).at(-1)[2], true, 'TinyASR EOU should animate its confirmed correction');
 assert.equal(translationInputs.at(-1), 'Speech title', 'TinyASR EOU should still send the corrected text to translation');
 await subtitleContext.onFinal('Web Speech.', {}, false);
 assert.deepEqual(subtitleCalls.filter(call => call[0] === 0).at(-1).slice(0, 2), [0, 'Web Speech.'], 'other recognizers should keep trailing punctuation');
-assert.equal(subtitleCalls.filter(call => call[0] === 0).at(-1)[3], true, 'other recognizers should keep their existing final entrance animation');
+assert.equal(subtitleCalls.filter(call => call[0] === 0).at(-1)[2], true, 'other recognizers should keep their existing final entrance animation');
 assert.equal(translationInputs.at(-1), 'Web Speech.', 'other recognizer translation input should stay unchanged');
 await subtitleContext.onFinal('New TinyASR line', {}, true);
-assert.equal(subtitleCalls.filter(call => call[0] === 0).at(-1)[3], true, 'TinyASR should keep the entrance animation for a final shown on an empty interim state');
+assert.equal(subtitleCalls.filter(call => call[0] === 0).at(-1)[2], true, 'TinyASR should animate confirmed text when it arrives');
+await subtitleContext.onFinal('Corrected TinyASR line', { replace: true }, true);
+assert.equal(subtitleCalls.filter(call => call[0] === 0).at(-1)[2], false, 'TinyASR corrections should replace the confirmed line without replaying its entrance animation');
+assert.equal(subtitleCalls.filter(call => call[0] === 1).at(-1)[2], false, 'TinyASR correction translations should replace their confirmed line without replaying its entrance animation');
 
 const pcm = TinyAsrRecognizer.toPcm16k(new Float32Array([0, 1, 2, 3, 4, 5]), 48000);
 assert.deepEqual(Array.from(pcm), [0, 3], '48 kHz mono samples should be resampled to 16 kHz');
@@ -327,17 +331,18 @@ assert.deepEqual(finals, ['你好'], 'end-of-turn events should produce final te
 const spacedRecognizer = new TinyAsrRecognizer({ shortPause: 0 });
 const spacingFinals = [];
 context.window.JimakuRecognizer.bindResultEvents(spacedRecognizer, {
-  onInterim: detail => subtitleContext.onInterim(detail.text, true),
+  onInterim: detail => subtitleContext.onInterim(detail.text),
   onFinal: detail => spacingFinals.push(subtitleContext.onFinal(detail.text, detail, true)),
 });
 spacedRecognizer._handleEvents([
   { type: 'commit', words: [{ text: 'Speech', join: false }] },
   { type: 'partial', open: [{ text: 'title', join: false }, { text: 'needs', join: false }], tail: [{ text: 'spaces', join: false }] },
 ]);
-assert.equal(subtitleCalls.at(-1)[2], 'Speech title needs spaces', 'TinyASR interim subtitles should keep spaces across committed and partial word groups');
+const subtitleCountBeforeSpacingFinal = subtitleCalls.length;
 spacedRecognizer._handleEvents([{ type: 'eou', p: 0.9 }]);
 await Promise.all(spacingFinals);
 assert.deepEqual(subtitleCalls.filter(call => call[0] === 0).at(-1).slice(0, 2), [0, 'Speech title needs spaces']);
+assert.ok(subtitleCalls.length > subtitleCountBeforeSpacingFinal, 'TinyASR should display its spaced text only after EOU confirms it');
 assert.equal(translationInputs.at(-1), 'Speech title needs spaces', 'TinyASR translation input should keep English word spaces');
 
 const joinedRecognizer = new TinyAsrRecognizer({ shortPause: 0 });

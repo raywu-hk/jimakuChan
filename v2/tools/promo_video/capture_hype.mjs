@@ -102,10 +102,10 @@ await record('mic', 26 * B, { setup: prep(false, 40), script: async (p, at, m) =
 await record('meter', 10 * B, { setup: prep(false, 40), script: async () => {} });
 // C) overlay の声量反応（シーン4，14 拍）
 await record('loud', 14 * B, { page: 'overlay.html?preview=1', setup: async p => {
-  const cfg = { bgcolor: '#2a0a5e', bgTransparent: false, loudReact: true, loudStrength: 'strong', textAlign: 'center', vAlign: 'middle', interimLeft: '', interimRight: '',
+  const cfg = { bgcolor: '#2a0a5e', bgTransparent: false, loudReact: true, loudStrength: 'strong', textAlign: 'center', vAlign: 'middle',
     lines: [{ font: 'Rounded M+ 2c', size: 90, weight: 900, color: '#ffffff', strokeColor: '#ff1493', strokeWidth: 18 }, { font: 'Rounded M+ 2c', size: 34, weight: 800, color: '#ffe066', strokeColor: '#000', strokeWidth: 8 }] };
   await p.evaluate(c => window.jimakuOverlay.handle({ type: 'config', config: c }), cfg);
-  await p.evaluate(() => window.jimakuOverlay.handle({ type: 'text', slot: 0, text: '', interim: 'うおおおお！！' }));
+  await p.evaluate(() => { window.jimakuOverlay.handle({ type: 'text', slot: 0, text: 'うおおおお！！' }); window.jimakuOverlay.handle({ type: 'activity', speaking: true }); });
 }, script: async (p, at) => {
   const B = 60 / 170; const t0 = Date.now();
   // 声量を level メッセージで 15Hz 駆動：最初は小声→ 2.7 秒で一気に叫ぶ→拍に合わせて脈動→ 4.5 秒で一度しぼむ

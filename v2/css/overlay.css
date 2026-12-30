@@ -18,15 +18,6 @@ body { font-family: 'M PLUS Rounded 1c', 'Zen Kaku Gothic New', sans-serif; }
 .stage[data-valign="middle"] { justify-content: center; }
 .stage[data-align="left"]    { text-align: left; }
 .stage[data-align="right"]   { text-align: right; }
-/*
- * 折り返さない（1 行ティッカー）モード：
- *   窓（.win）を rtl ＋ overflow:hidden にして，最新が右端に見え，古い方が左へ流れて消えるようにする．
- *   途中結果が長くなって「認識中マーカー」（既定 <<）が画面外へ出てしまうときだけ，
- *   そのマーカーを行の左端へ貼り付けて残す（.line.is-over）．マーカーは途中結果があるときだけ出る．
- *   通常（折り返し）モードでは .mk を隠し，.win を display:contents にして従来どおりの表示に戻す．
- */
-.line:not([data-wrap="nowrap"]) > .mk { display: none; }
-.mk:empty { display: none; }
 .win { display: contents; }
 .line[data-wrap="nowrap"] {
   position: relative; white-space: nowrap; direction: ltr;
@@ -37,14 +28,6 @@ body { font-family: 'M PLUS Rounded 1c', 'Zen Kaku Gothic New', sans-serif; }
   padding: .4em .3em .4em 0; margin: -.4em 0;   /* 上下：縁取り・グローを切らない／右：最新の文字の縁が窓で切れないように */
 }
 .line[data-wrap="nowrap"] > .win > .txt { direction: ltr; unicode-bidi: isolate; max-width: none; }
-/* 左端に残したマーカー（あふれている間だけ） */
-.line[data-wrap="nowrap"] > .mk { display: none; position: absolute; left: 0; top: 0; }
-.line[data-wrap="nowrap"].is-over > .mk { display: inline-block; }
-/* マーカーの右側で文字が吸い込まれて消えるように，その分だけ窓をぼかす */
-.line[data-wrap="nowrap"].is-over > .win {
-  -webkit-mask-image: linear-gradient(to right, transparent 0, transparent calc(var(--mkw, 1.5em) * .55), #000 calc(var(--mkw, 1.5em) + .45em));
-          mask-image: linear-gradient(to right, transparent 0, transparent calc(var(--mkw, 1.5em) * .55), #000 calc(var(--mkw, 1.5em) + .45em));
-}
 
 /* ---- 1 行 = 1 スロット（認識 / 翻訳1 / 翻訳2 / 翻訳3） ---- */
 .line {
@@ -71,12 +54,12 @@ body { font-family: 'M PLUS Rounded 1c', 'Zen Kaku Gothic New', sans-serif; }
  *                  ような miter のトゲが出ない）．影の本数は overlay.js が幅に応じて生成（最大 200 本程度）
  *   sharp        … -webkit-text-stroke（2倍幅）．軽量だが鋭角にトゲが出る
  */
-.txt, .mk {
+.txt {
   position: relative; z-index: 0;
   display: inline-block; max-width: 100%;
   white-space: inherit;
 }
-.txt::before, .mk::before {
+.txt::before {
   content: attr(data-text);
   position: absolute; inset: 0; z-index: -1;
   color: transparent;
@@ -85,11 +68,6 @@ body { font-family: 'M PLUS Rounded 1c', 'Zen Kaku Gothic New', sans-serif; }
   white-space: inherit;
 }
 .line[data-stroke="sharp"] .txt::before,
-.line[data-stroke="sharp"] .mk::before {
-  text-shadow: var(--extra-shadow, none);
-  -webkit-text-stroke: calc(var(--sw) * 2) var(--sc);
-  text-stroke: calc(var(--sw) * 2) var(--sc);
-}
 
 /* ---- テーマ ---- */
 /* glow / shadow の影は overlay.js が --stroke-shadow に合成する */
@@ -109,9 +87,6 @@ body { font-family: 'M PLUS Rounded 1c', 'Zen Kaku Gothic New', sans-serif; }
 }
 .stage[data-theme="pill"] .txt::before { inset: .12em .8em; }
 
-/* ---- 認識途中（暫定）部分 ---- */
-.interim { opacity: var(--interim-opacity, 1); }
-
 /* ---- 出現アニメーション ---- */
 @keyframes jc-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes jc-rise { from { opacity: 0; transform: translateY(.35em); } to { opacity: 1; transform: none; } }
@@ -119,8 +94,7 @@ body { font-family: 'M PLUS Rounded 1c', 'Zen Kaku Gothic New', sans-serif; }
 .stage[data-anim="fade"] .line.animate .txt { animation: jc-fade .22s ease-out both; }
 .stage[data-anim="rise"] .line.animate .txt { animation: jc-rise .28s cubic-bezier(.2,.8,.2,1) both; }
 .stage[data-anim="pop"]  .line.animate .txt { animation: jc-pop  .30s cubic-bezier(.2,.8,.2,1) both; }
-.line.fade-out .txt,
-.line.fade-out .mk { transition: opacity .35s ease; opacity: 0; }
+.line.fade-out .txt { transition: opacity .35s ease; opacity: 0; }
 
 /*
  * 声の大きさで字幕が反応（loudReact）：認識中の行（#line0 に .loud-live）だけ，--lv(0〜1) に応じて拡大＋グロー（強は軽い揺れも）．
