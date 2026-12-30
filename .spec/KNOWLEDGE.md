@@ -115,3 +115,6 @@
 - `shortPause` の意味は backend ごとに異なる．Web Speech は指定した pause 後に stop/finalize し，TinyASR は高信頼 EOU を即時確定して正の pause を EOU 不在時だけ使う．
 - `timer` は確定した source caption と translation caption それぞれに適用する．Chrome live translation の `transLiveInterval` は途中翻訳開始の最短間隔で，1000 ms は UI 上の通常値，GAS は 2000 ms 以上の別制限がある．
 - 新規 v2 store は初期 `current` だけで新 preset を選ぶ．既存 store には不足 builtin を足しても `current` と保存設定は変えず，既存 selection の Reset もその preset を維持する．
+
+## 2026-12-30 TinyASR EOU 字幕ちらつき
+- 表示済み TinyASR interim を EOU final で置き換えるとき `animate: true` を再適用すると，既存 `.txt` の fade が再スタートして不透明度が 0 になり，ちらついて見える．表示中 interim がある final だけアニメーションを止め，新規表示の fade と他バックエンドを維持する．回帰ではアプリの表示契約と Chromium の実 overlay 不透明度を確認する．

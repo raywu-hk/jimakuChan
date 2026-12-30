@@ -442,8 +442,9 @@
     endWelcome();
     liveReset(false);
     const liveGenAtFinal = live.gen;
+    const replaceVisibleTinyAsrInterim = tinyAsr && !!engine.shown[0].interim;
     engine.lastFinal = shown; engine.interim = '';
-    showLine(0, shown, '', true, correction);
+    showLine(0, shown, '', !replaceVisibleTinyAsrInterim, correction);
     startSpeechTimer();
     if (S.bouyomi && window.BouyomiChanClient) { try { new BouyomiChanClient().talk(shown); } catch (e) {} }
     // 翻訳

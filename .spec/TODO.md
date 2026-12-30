@@ -232,3 +232,9 @@
 - [x] プリセットと overlay の中央寄せを検査する回帰テストを調整し，現行の左寄せ値で失敗することを確認する
 - [x] Twitch Stream の横配置だけを中央寄せにし，README を更新する．下寄せと他プリセットは維持する
 - [x] プリセット／ブラウザーテスト，変更した JavaScript の構文検査，`git diff --check` を実行する
+
+## 今回の作業：TinyASR EOU 字幕のちらつき（2026-12-30）
+- [x] TinyASR の表示中 interim→EOU final が再アニメーションを要求する回帰テストを追加し，現状で失敗することを確認する
+- [x] 表示中の TinyASR 暫定字幕を確定字幕へ置き換えるときだけ出現アニメーションを止め，新規表示と他バックエンドを維持する
+- [x] Chromium の実 overlay で fade 中の確定置換が不透明度を落とさず，空行への新規表示は fade することを確認する
+- [x] TinyASR／overlay 対象テスト，JavaScript 構文検査，`git diff --check` を実行し，再利用可能な知見を `.spec/KNOWLEDGE.md` に記録する

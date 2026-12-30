@@ -280,7 +280,10 @@ const subtitleContext = {
   filt: (_filter, text) => text,
   live: { gen: 0, holdUntil: 0 }, liveQueue() {}, liveReset() {}, liveHoldMs: () => 0,
   t: key => key,
-  endWelcome() {}, showLine: (...args) => subtitleCalls.push(args),
+  endWelcome() {}, showLine: (...args) => {
+    subtitleCalls.push(args);
+    subtitleContext.engine.shown[args[0]] = { text: args[1], interim: args[2] };
+  },
   startSpeechTimer() {}, setPill() {}, startTransTimer() {}, updateTransCount() {},
 };
 vm.runInNewContext(`let utteranceSeq = 0;\n${tidyFunction[0]}\n${interimHandler[0]}\n${finalHandler[0]}`, subtitleContext);
@@ -290,10 +293,19 @@ subtitleContext.onInterim('TinyASR v1.2.', true);
 assert.equal(subtitleCalls.at(-1)[2], 'TinyASR v1.2', 'TinyASR source subtitles should keep internal periods');
 await subtitleContext.onFinal('確定結果.', {}, true);
 assert.deepEqual(subtitleCalls.filter(call => call[0] === 0).at(-1).slice(0, 2), [0, '確定結果'], 'TinyASR final subtitles should hide a trailing period');
+assert.equal(subtitleCalls.filter(call => call[0] === 0).at(-1)[3], false, 'TinyASR should not replay an entrance animation when final text replaces visible interim text');
 assert.equal(translationInputs.at(-1), '確定結果', 'TinyASR translation input should hide a trailing period');
+subtitleContext.onInterim('Speech titel', true);
+await subtitleContext.onFinal('Speech title', {}, true);
+assert.deepEqual(subtitleCalls.filter(call => call[0] === 0).at(-1).slice(0, 3), [0, 'Speech title', ''], 'TinyASR EOU should replace the interim subtitle with the corrected final text');
+assert.equal(subtitleCalls.filter(call => call[0] === 0).at(-1)[3], false, 'TinyASR EOU should keep the corrected subtitle visible without replaying fade');
+assert.equal(translationInputs.at(-1), 'Speech title', 'TinyASR EOU should still send the corrected text to translation');
 await subtitleContext.onFinal('Web Speech.', {}, false);
 assert.deepEqual(subtitleCalls.filter(call => call[0] === 0).at(-1).slice(0, 2), [0, 'Web Speech.'], 'other recognizers should keep trailing punctuation');
+assert.equal(subtitleCalls.filter(call => call[0] === 0).at(-1)[3], true, 'other recognizers should keep their existing final entrance animation');
 assert.equal(translationInputs.at(-1), 'Web Speech.', 'other recognizer translation input should stay unchanged');
+await subtitleContext.onFinal('New TinyASR line', {}, true);
+assert.equal(subtitleCalls.filter(call => call[0] === 0).at(-1)[3], true, 'TinyASR should keep the entrance animation for a final shown on an empty interim state');
 
 const pcm = TinyAsrRecognizer.toPcm16k(new Float32Array([0, 1, 2, 3, 4, 5]), 48000);
 assert.deepEqual(Array.from(pcm), [0, 3], '48 kHz mono samples should be resampled to 16 kHz');
