@@ -73,12 +73,14 @@
       super();
       this.lang = opts.lang || 'yue-Hant-HK';
       this.processLocally = true;
+      this.audioTrack = opts.audioTrack || null;
       this.shortPause = Math.max(0, Number(opts.shortPause) || 0);
       this.mode = opts.mode || 'restart';
       this._wantRunning = false;
       this._listening = false;
       this._worker = null;
       this._stream = null;
+      this._ownsStream = false;
       this._context = null;
       this._source = null;
       this._processor = null;
@@ -140,6 +142,22 @@
       return installPromise;
     }
 
+    async _openInputStream() {
+      if (this.audioTrack) {
+        if (!global.MediaStream) throw Object.assign(new Error('MediaStream is not available in this browser.'), { code: 'unsupported' });
+        this._ownsStream = false;
+        return new global.MediaStream([this.audioTrack]);
+      }
+      try {
+        const stream = await global.navigator.mediaDevices.getUserMedia({ audio: { channelCount: { ideal: 1 } } });
+        this._ownsStream = true;
+        return stream;
+      } catch (error) {
+        this._ownsStream = false;
+        throw error;
+      }
+    }
+
     get running() { return this._wantRunning; }
     get listening() { return this._listening; }
 
@@ -173,7 +191,7 @@
         this._readyResolve = this._readyReject = null;
         if (!this._wantRunning) return;
 
-        this._stream = await global.navigator.mediaDevices.getUserMedia({ audio: { channelCount: { ideal: 1 } } });
+        this._stream = await this._openInputStream();
         if (!this._wantRunning) { this._cleanup(); return; }
         const AudioContext = global.AudioContext || global.webkitAudioContext;
         if (!AudioContext) throw Object.assign(new Error('Web Audio is not available in this browser.'), { code: 'unsupported' });
@@ -327,8 +345,9 @@
       if (this._source) { try { this._source.disconnect(); } catch (e) {} }
       if (this._silence) { try { this._silence.disconnect(); } catch (e) {} }
       this._processor = this._source = this._silence = null;
-      if (this._stream) this._stream.getTracks().forEach(track => track.stop());
+      if (this._stream && this._ownsStream) this._stream.getTracks().forEach(track => track.stop());
       this._stream = null;
+      this._ownsStream = false;
       if (this._context) { try { this._context.close(); } catch (e) {} }
       this._context = null;
     }

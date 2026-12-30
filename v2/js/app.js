@@ -28,7 +28,8 @@
     lastFinal: '', interim: '', welcome: false,   // welcome: 起動時のタイトル表示中（喋るまで消さない）
     speechTimer: null, transTimer: null, speechTimerStart: 0, transTimerStart: 0, barRAF: null,
     popup: null, bc: null,
-    interimThrottle: 0, interimTrail: null,
+    mic: window.JimakuMic ? new window.JimakuMic() : null, trackSupported: null, micOpenGen: 0,   // trackSupported: start(track) 対応可否（null=未判定）
+    interimThrottle: [0, 0, 0, 0], interimTrail: [null, null, null, null], muted: false, loudTimer: null, lastLv: 0, loudSent: -1, loudAt: 0,
     shown: [0, 1, 2, 3].map(() => ({ text: '', interim: '' })),   // 各行の現在の表示内容（再送・OBS 同期用）
   };
   try { engine.bc = new BroadcastChannel('jimakuChan'); } catch (e) {}
@@ -59,7 +60,9 @@
   const TRANS_LANGS = () => [['none', '— なし / none —']].concat(LANG_NAMES.map(([c, n, ja, en]) => [c, langLabel(c, n, ja, en)]));
   // 認識言語（Web Speech API のロケール）：[コード, LANG_NAMES のキー, 補足]
   const RECOG_LANGS = [['ja', 'ja'], ['en-US', 'en', '(US)'], ['en-GB', 'en', '(UK)'], ['ko', 'ko'], ['zh-CN', 'zh-CN'], ['zh-TW', 'zh-TW'], ['yue-Hant-HK', 'zh-HK'],
-    ['fr-FR', 'fr'], ['it-IT', 'it'], ['de-DE', 'de'], ['es-ES', 'es'], ['pt-BR', 'pt', '(BR)'], ['pt-PT', 'pt', '(PT)'], ['ru-RU', 'ru'], ['uk-UA', 'uk'], ['pl-PL', 'pl'],
+    ['fr-FR', 'fr'], ['it-IT', 'it'], ['de-DE', 'de'],
+    ['es-ES', 'es', '(ES)'], ['es-MX', 'es', '(MX)'], ['es-US', 'es', '(US)'], ['es-AR', 'es', '(AR)'], ['es-CO', 'es', '(CO)'],
+    ['pt-BR', 'pt', '(BR)'], ['pt-PT', 'pt', '(PT)'], ['ru-RU', 'ru'], ['uk-UA', 'uk'], ['pl-PL', 'pl'],
     ['nl-NL', 'nl'], ['sv-SE', 'sv'], ['tr-TR', 'tr'], ['id-ID', 'id'], ['vi-VN', 'vi'], ['th-TH', 'th'], ['ar-SA', 'ar'], ['el-GR', 'el'], ['hi-IN', 'hi']];
   const recogLangOptions = () => RECOG_LANGS.map(([code, key, extra]) => { const l = LANG_NAMES.find(x => x[0] === key); return [code, langLabel(code, l[1], l[2], l[3], extra || '')]; });
 
@@ -108,6 +111,7 @@
       bgcolor: S.bgcolor, bgTransparent: S.bgTransparent, textAlign: S.textAlign, vAlign: S.vAlign, whiteSpace: S.whiteSpace,
       theme: S.theme, anim: S.anim, boxColor: S.boxColor, boxRadius: S.boxRadius, strokeMode: S.strokeMode || 'round',
       lines: S.lines, lineSpacing: S.lineSpacing, interimLeft: S.interimLeft, interimRight: S.interimRight, interimOpacity: S.interimOpacity,
+      loudReact: !!S.loudReact, loudStrength: S.loudStrength || 'mid',
       ts: Date.now(),   // 新旧判定用（overlay は URL の cfg と保存済み設定のうち新しい方を使う）
     };
   }
@@ -144,14 +148,15 @@
     const msg = { type: 'text', slot, text, interim, animate, replace };   // replace: 再送・タイトル用の目印（表示側では通常の置き換えと同じ）
     engine.shown[slot] = { text, interim };
     sendLocal(msg);
-    // OBS: 途中結果は間引く（ただし最後の状態は必ず届くよう，間引いた分は少し後に送り直す）
+    // OBS: 途中結果は間引く（ただし最後の状態は必ず届くよう，間引いた分は少し後に送り直す）．
+    // 間引きは行ごと：逐次翻訳では翻訳行にも途中結果が流れるので，別の行の送り直しを打ち消さないようにする
     const now = Date.now();
-    clearTimeout(engine.interimTrail); engine.interimTrail = null;
-    if (interim && now - engine.interimThrottle < 120) {
-      engine.interimTrail = setTimeout(() => { engine.interimTrail = null; const cur = engine.shown[slot]; engine.interimThrottle = Date.now(); sendObs({ type: 'text', slot, text: cur.text, interim: cur.interim, animate: false, replace: true }); }, 130);
+    clearTimeout(engine.interimTrail[slot]); engine.interimTrail[slot] = null;
+    if (interim && now - engine.interimThrottle[slot] < 120) {
+      engine.interimTrail[slot] = setTimeout(() => { engine.interimTrail[slot] = null; const cur = engine.shown[slot]; engine.interimThrottle[slot] = Date.now(); sendObs({ type: 'text', slot, text: cur.text, interim: cur.interim, animate: false, replace: true }); }, 130);
       return;
     }
-    engine.interimThrottle = now;
+    engine.interimThrottle[slot] = now;
     sendObs(msg);
     // テキストソース（任意）
     const name = S.obs.textSources && S.obs.textSources[slot];
@@ -198,6 +203,7 @@
     engine.transTimer = setTimeout(() => { engine.transTimer = null; clearLines([1, 2, 3]); }, S.timer);
     tickBars();
   }
+  function stopTransTimer() { clearTimeout(engine.transTimer); engine.transTimer = null; setBar('#barTrans', '#barTransT', 0, ''); }
   function setBar(bar, txt, pct, label) { $(bar).style.width = pct + '%'; $(txt).textContent = label; }
   function tickBars() {
     cancelAnimationFrame(engine.barRAF);
@@ -245,13 +251,13 @@
     }).filter(Boolean);
   }
   function applyReplace(text) { let r = text; for (const x of engine.replaceRules) r = r.replace(x.re, x.to); return r; }
-  // 認識結果の整形：日本語・中国語などで形態素ごとに入る半角スペースを除去
-  const CJK = '[\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Hangul}\\p{Script=Thai}ー、。，．！？「」（）・〜]';
+  // 認識結果の整形：日本語・中国語などで形態素ごとに入る半角スペースを除去（韓国語は分かち書きなので対象外）
+  const CJK = '[\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Thai}ー、。，．！？「」（）・〜]';
   const RE_CJK_SPACE = new RegExp('(?<=' + CJK + ')[ \\u3000]+(?=' + CJK + '|[A-Za-z0-9])|(?<=[A-Za-z0-9])[ \\u3000]+(?=' + CJK + ')', 'gu');
   const RE_CJK_SPACE_EDGE = new RegExp('(?<=' + CJK + ')[ \\u3000]+(?=[!?,.、。，．！？])|(?<=[、。，．！？（「])[ \\u3000]+', 'gu');
   function tidy(text) {
     let r = String(text || '');
-    if (/^(ja|zh|th|ko|yue)/i.test(S.recog)) r = r.replace(RE_CJK_SPACE, '').replace(RE_CJK_SPACE_EDGE, '');
+    if (/^(ja|zh|th|yue)/i.test(S.recog)) r = r.replace(RE_CJK_SPACE, '').replace(RE_CJK_SPACE_EDGE, '');
     return r.replace(/\s{2,}/g, ' ').trim();
   }
   const filt = (f, s) => (f ? f.apply(s) : s);
@@ -260,65 +266,188 @@
   // エンジン（認識 → 表示 → 翻訳）
   // ======================================================================
   let utteranceSeq = 0;
+  function clearNoResultUI() {
+    const b = $('#btnNoResultHelp');
+    if (b.hidden) return;
+    b.hidden = true;
+    if ($('#engineStatus').textContent === t('msgNoResult')) $('#engineStatus').textContent = '';
+  }
   function buildRecognizer() {
     if (engine.recognizer) { engine.recognizer.stop(); }
     const opts = {
       lang: S.recog, processLocally: S.recogModel === 'local', shortPause: Number(S.shortPause) || 0, mode: S.recogMode || 'restart',
+      // start(track) を使わないとき（未対応／「マイク選択を使わない」）は track を渡さない
+      audioTrack: !noTrack() && engine.mic ? engine.mic.outTrack : null,
+      fallbackTrack: !noTrack() && engine.mic ? engine.mic.rawFallback : null,
+      noStallFallback: isTab(),
       phrases: S.recogModel === 'local' ? lines(S.wordBoost).map(p => ({ phrase: p, boost: Number(S.wordBoostStrength) || 5 })) : [],
     };
     const tinyAsr = window.TinyAsrRecognizer.usesTinyAsr(opts);
+    if (tinyAsr && engine.mic && engine.mic.track) opts.audioTrack = engine.mic.outTrack || engine.mic.track;
     const R = tinyAsr ? new window.TinyAsrRecognizer(opts) : new window.JimakuRecognizer(opts);
     R.addEventListener('state', e => setMicPill(e.detail));
     R.addEventListener('error', e => {
+      const code = e.detail.error;
       if (e.detail.fatal) {
         const message = tinyAsr
           ? (e.detail.error === 'model-not-installed' ? t('tinyAsrNeedInstall') : e.detail.error === 'unsupported' ? t('tinyAsrUnavailable') : e.detail.error === 'not-allowed' ? t('msgMicDenied') : t('tinyAsrFailed'))
-          : (e.detail.error === 'unsupported' ? t('msgUnsupported') : t('msgMicDenied'));
+          : code === 'unsupported' ? t('msgUnsupported')
+            : (code === 'language-not-supported' || code === 'phrases-not-supported') ? t('msgLangUnsupported')
+              : t('msgMicDenied');
         toast(message, 'err'); setRunning(false);
+        $('#engineStatus').textContent = message;
       }
       else $('#engineStatus').textContent = e.detail.message || '';
     });
     R.addEventListener('fallback', () => { toast(t('msgFallbackCloud'), 'err'); S.recogModel = 'cloud'; syncSeg('recogModel'); saveSettings(); });
+    R.addEventListener('recovered', e => { $('#engineStatus').textContent = t('msgRecovered', e.detail.count); });
+    R.addEventListener('trackunsupported', e => {
+      if (isTab()) {
+        if (!(e.detail && e.detail.reason === 'stalled')) engine.trackSupported = false;
+        stopWithMessage(t('msgTabUnsupported')); renderMicSelect(); updateMicUI(); return;
+      }
+      if (e.detail && e.detail.reason === 'stalled') {
+        uiState.micDeviceId = MIC_DIRECT; ui.save({ micDeviceId: MIC_DIRECT });
+        toast(t('msgTrackStalled'), 'err');
+      } else engine.trackSupported = false;
+      renderMicSelect(); updateMicUI(); updateMicProcUI();
+      if (engine.mic && engine.running) engine.mic.open(null).catch(() => {});
+    });
+    R.addEventListener('trackrejected', () => {
+      if (engine.mic) engine.mic.procBlocked = true;
+      updateMicProcUI();
+    });
+    R.addEventListener('noresult', () => { toast(t('msgNoResult'), 'err'); $('#engineStatus').textContent = t('msgNoResult'); $('#btnNoResultHelp').hidden = false; });
     window.JimakuRecognizer.bindResultEvents(R, {
-      onInterim: detail => onInterim(detail.text, tinyAsr),
-      onFinal: detail => onFinal(detail.text, detail, tinyAsr),
+      onInterim: detail => { clearNoResultUI(); if (!engine.muted) onInterim(detail.text, tinyAsr); },
+      onFinal: detail => { clearNoResultUI(); if (!engine.muted) onFinal(detail.text, detail, tinyAsr); },
     });
     engine.recognizer = R;
     return R;
   }
   function onInterim(text, tinyAsr = false) {
-    let sourceText = applyReplace(tidy(text));
-    if (tinyAsr) sourceText = sourceText.replace(/\.$/, '');
-    const shown = filt(engine.filterRecog, sourceText);
+    let replaced = applyReplace(tidy(text));
+    if (tinyAsr) replaced = replaced.replace(/\.$/, '');
+    const shown = filt(engine.filterRecog, replaced);
     engine.interim = shown;
     if (!shown) return;
     endWelcome();
     if (engine.speechTimer) stopSpeechTimer();      // 話している間は消さない
     showLine(0, '', shown, false);                    // 途中結果だけを表示（前の文は消す）
+    liveQueue(replaced);                              // 逐次翻訳（オンのときだけ）
   }
+  // ---- 逐次翻訳：話している途中の文も訳して，翻訳行を「途中結果」として書き換えていく ----
+  // 認識の途中結果は 1 秒に何度も来るので，翻訳は同時に 1 本だけ走らせ，待っている間に来た分は最新の 1 つだけ残す（古い途中結果は訳さない）．
+  // 確定したら onFinal が今までどおり全文を訳し直して置き換える．確定・停止・ミュートの時点で走っていた途中の訳は捨てる（gen で判定）
+  // 翻訳行の書き換えが速すぎると読めないので，更新間隔（S.transLiveInterval，既定 1 秒）より短い間隔では訳さない．
+  // 複数言語は 1 回分をまとめて訳し，同じ瞬間にそろって書き換える（言語ごとに表示の仕方が変わらないように）．
+  // 重さの抑え方：(1) 開始間隔は更新間隔以上（下限 250ms）(2) 前の翻訳にかかった時間と同じだけ休んでから次を始める
+  // （3 言語同時や遅い PC では自動で間隔が広がり，翻訳に使う時間は多くても全体の半分．休みの上限は 2 秒）
+  // GAS（回数制限あり）：既定オフ（S.transLiveGas）．注意の確認を経てオンにした人だけ．回数を抑えるため開始間隔は 2 秒以上，失敗したら 30 秒休む
+  const LIVE_MIN_INTERVAL = 250, LIVE_MAX_REST = 2000, LIVE_GAS_MIN_INTERVAL = 2000, LIVE_GAS_FAIL_REST = 30000;
+  const liveVia = () => engine.translator.liveVia;
+  const liveInterval = () => Math.max(liveVia() === 'gas' ? LIVE_GAS_MIN_INTERVAL : LIVE_MIN_INTERVAL, Number(S.transLiveInterval) || 0);
+  const live = { busy: false, pending: null, sent: '', gen: 0, lastAt: 0, nextAt: 0, timer: null, holdUntil: 0, held: null, holdTimer: null, raw: {} };
+  // 読みやすさの工夫（2026-11-28）
+  // (a) 確定訳の最低表示時間：確定訳が出てからしばらく（訳の長さに応じて 1〜3 秒）は，次の文の途中の訳で上書きしない．
+  //     その間に届いた途中の訳は最新の 1 つだけ取っておき，時間が来たら出す．次の確定訳は待たずに出す
+  // (b) 途中の訳の末尾を出さない：書き換わるのはほとんど訳の末尾なので，最後の 2 語（日本語・中国語などは 4 文字）を隠して，見えている部分を安定させる
+  const LIVE_HOLD_MIN = 1000, LIVE_HOLD_MAX = 3000, LIVE_HOLD_PER_UNIT = 60, LIVE_MASK_WORDS = 2, LIVE_MASK_CHARS = 4;
+  function liveHoldMs(text) {
+    let u = 0; for (const ch of String(text || '')) u += ch.codePointAt(0) > 0x2e7f ? 2 : 1;   // 全角は 2 と数える
+    return Math.max(LIVE_HOLD_MIN, Math.min(LIVE_HOLD_MAX, u * LIVE_HOLD_PER_UNIT));
+  }
+  function liveMask(text, lang) {
+    if (/^(ja|zh|th|lo|km|my)/i.test(lang || '')) return Array.from(text).slice(0, -LIVE_MASK_CHARS).join('');   // 空白で区切らない言語
+    return text.trim().split(/\s+/).slice(0, -LIVE_MASK_WORDS).join(' ');
+  }
+  function liveShow(results) {
+    let any = false;
+    results.forEach(r => {
+      if (!r.ok || !r.text || S.trans[r.slot] !== r.lang) return;
+      const full = filt(engine.filterTrans[r.slot], r.text);
+      const part = r.via === 'same' ? full : liveMask(full, r.lang);
+      if (!part) return;                              // 隠したら何も残らない：行は今のまま
+      live.raw[r.slot + 1] = full;                    // 確定訳が出せなかったときに使う（隠していない全文）
+      showLine(r.slot + 1, '', part, false); any = true;
+    });
+    if (any && engine.transTimer) stopTransTimer();   // 話している間は翻訳も消さない
+  }
+  const liveOn = () => { const v = liveVia(); return (v === 'chrome' ? !!S.transLive : v === 'gas' ? !!S.transLiveGas : false) && S.trans.some(x => x && x !== 'none'); };
+  function liveQueue(text) {
+    if (!text || !liveOn() || text === live.sent) return;
+    live.pending = text;
+    livePump();
+  }
+  async function livePump() {
+    if (live.busy || live.pending == null) return;
+    const wait = Math.max(live.lastAt + liveInterval(), live.nextAt) - Date.now();
+    if (wait > 0) { if (!live.timer) live.timer = setTimeout(() => { live.timer = null; livePump(); }, wait); return; }
+    const text = live.pending, gen = live.gen;
+    live.pending = null; live.sent = text; live.busy = true; live.lastAt = Date.now();
+    let results = [];
+    try { results = await engine.translator.translateLive(text, S.recog, S.trans.slice(), !!S.transLiveGas); } catch (e) { /* 途中の訳は失敗しても何もしない */ }
+    live.busy = false;
+    live.nextAt = Date.now() + Math.min(LIVE_MAX_REST, Date.now() - live.lastAt);
+    if (results.some(r => r.via === 'gas')) {
+      updateTransCount();                                                             // GAS は途中の訳も回数に数える
+      if (results.some(r => !r.ok)) live.nextAt = Date.now() + LIVE_GAS_FAIL_REST;    // 上限・通信エラー：しばらく途中の訳を休む（確定後の翻訳は続ける）
+    }
+    if (gen === live.gen && engine.running && !engine.muted && liveOn()) {
+      const wait = live.holdUntil - Date.now();
+      if (wait > 0) {
+        // 前の文の確定訳を読む時間：最新の途中の訳だけ取っておき，時間が来たら出す（liveReset で捨てられる）
+        live.held = results;
+        if (!live.holdTimer) live.holdTimer = setTimeout(() => {
+          live.holdTimer = null; const h = live.held; live.held = null;
+          if (h && engine.running && !engine.muted && liveOn()) liveShow(h);
+        }, wait);
+      } else liveShow(results);
+    }
+    livePump();
+  }
+  /** 途中の訳を打ち切る（確定・停止・ミュート・設定変更）．clear=true なら翻訳行に残っている途中の訳も消す */
+  function liveReset(clear) {
+    live.gen++; live.pending = null; live.sent = '';
+    clearTimeout(live.timer); live.timer = null;
+    live.held = null; clearTimeout(live.holdTimer); live.holdTimer = null;
+    if (clear) live.raw = {};
+    if (clear) { const s = [1, 2, 3].filter(i => engine.shown[i].interim); if (s.length) clearLines(s, false); }
+  }
+  /** 確定後の翻訳が出せなかった行：途中の訳が残っていればそれを確定扱いにする（印が付いたまま残り続けないように） */
+  function liveSettle(slots) {
+    let any = false;
+    slots.forEach(i => { const c = engine.shown[i]; if (c.interim) { showLine(i, live.raw[i] || c.interim, '', false); any = true; } });
+    return any;
+  }
+
   async function onFinal(text, detail = {}, tinyAsr = false) {
     const correction = !!detail.replace;
-    let sourceText = applyReplace(tidy(text));
-    if (tinyAsr) sourceText = sourceText.replace(/\.$/, '');
-    const shown = filt(engine.filterRecog, sourceText);
+    let replaced = applyReplace(tidy(text));
+    if (tinyAsr) replaced = replaced.replace(/\.$/, '');
+    const shown = filt(engine.filterRecog, replaced);
     endWelcome();
+    liveReset(false);
+    const liveGenAtFinal = live.gen;
     engine.lastFinal = shown; engine.interim = '';
     showLine(0, shown, '', true, correction);
     startSpeechTimer();
     if (S.bouyomi && window.BouyomiChanClient) { try { new BouyomiChanClient().talk(shown); } catch (e) {} }
     // 翻訳
     const targets = S.trans.slice();
-    if (!targets.some(x => x && x !== 'none')) return;
+    if (!targets.some(x => x && x !== 'none')) { liveReset(true); return; }
     const seq = ++utteranceSeq;
     setPill('#pillTrans', 'busy', t('pillTransBusy'));
-    const results = await engine.translator.translateAll(sourceText, S.recog, targets);
-    if (seq !== utteranceSeq) return;                 // 新しい発話が来ていたら古い結果は捨てる
+    const results = await engine.translator.translateAll(replaced, S.recog, targets);
+    if (seq !== utteranceSeq || engine.muted) return;   // 新しい発話が来ていたら（ミュートされたら）古い結果は捨てる
     let any = false;
     results.forEach(r => {
       const slot = r.slot + 1;
       if (r.ok) { showLine(slot, filt(engine.filterTrans[r.slot], r.text), '', true, correction); any = true; }
+      else if (live.gen === liveGenAtFinal && liveSettle([slot])) any = true;   // 逐次翻訳：次の発話がまだ始まっていなければ途中の訳を残す
     });
     if (any) startTransTimer();
+    if (any) live.holdUntil = Date.now() + Math.max(...[1, 2, 3].map(i => liveHoldMs(engine.shown[i].text)));   // 逐次翻訳：この確定訳を読む時間を確保する
     const bad = results.filter(r => !r.ok);
     setPill('#pillTrans', bad.length ? 'err' : 'on', bad.length ? (bad[0].error || 'error') : (results[0].via === 'chrome' ? 'Chrome' : results[0].via === 'gas' ? 'GAS' : t('pillTransIdle')));
     updateTransCount();
@@ -329,29 +458,231 @@
     $('#transCountLabel').textContent = n ? t('transCount', n) : '';
   }
 
-  function setRunning(on) {
+  function setRunning(on, keepTab) {
     engine.running = on;
     $('#btnStart').hidden = on; $('#btnStop').hidden = !on;
-    if (!on) { setMicPill({ running: false, listening: false }); stopSpeechTimer(); clearTimeout(engine.transTimer); engine.transTimer = null; }
+    if (!on) { if (engine.mic) engine.mic.close(keepTab); setMicPill({ running: false, listening: false }); stopSpeechTimer(); clearTimeout(engine.transTimer); engine.transTimer = null; liveReset(true); }
+    syncLoudTimer();
   }
   async function startEngine() {
     if (engine.running) return;
     setRunning(true);
     engine.lastFinal = ''; engine.interim = '';
     if (!engine.welcome) clearLines([0, 1, 2, 3], false);
+    // マイクを先に取り，その track で認識を始める（許可ダイアログが二重に出ない）
+    const gen = ++engine.micOpenGen;
+    if (isTab() && (!engine.mic || !engine.mic.supported || !engine.mic.tabSupported)) { stopWithMessage(t('msgTabUnsupported')); return; }
+    if (engine.mic && engine.mic.supported) {
+      engine.mic.configure(micOpts());
+      try { await engine.mic.open(noTrack() ? null : (uiState.micDeviceId || null)); }
+      catch (e) {
+        if (gen !== engine.micOpenGen || !engine.running) return;
+        if (isTab()) {
+          // タブの音声：取れなければ既定マイクで代わりに認識せず止める（別の音が字幕になるのを防ぐ）
+          const n = e && e.name;
+          stopWithMessage(t(n === 'InvalidStateError' ? 'msgTabClick' : n === 'NoAudioError' ? 'msgTabNoAudio' : n === 'NotSupportedError' ? 'msgTabUnsupported' : 'msgTabCancel'), n !== 'InvalidStateError');
+          return;
+        }
+        if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) {
+          const msg = t('msgMicDenied'); toast(msg, 'err'); setRunning(false); $('#engineStatus').textContent = msg; return;
+        }
+        console.warn('[mic] open 失敗．既定マイクで認識します', e);    // 取れなくても認識は既定マイクで続ける
+      }
+      if (gen !== engine.micOpenGen || !engine.running) { engine.mic.close(); return; }
+      if (!noTrack() && engine.mic.stream) {
+        // 2 つ目の入力（任意）と音声処理の準備ができるまで少し待つ（起動直後に認識を作り直さないため）
+        if (uiState.mic2DeviceId) await Promise.race([engine.mic.setSecond(uiState.mic2DeviceId), new Promise(r => setTimeout(r, 1500))]);
+        if (engine.mic.needsProcessing) await engine.mic.whenReady(500);
+        if (gen !== engine.micOpenGen || !engine.running) { engine.mic.close(); return; }
+      }
+      updateMicProcUI();
+    }
     const R = buildRecognizer();
     // 伏字リストの読込を待ってから開始（最大 4 秒）
     await Promise.race([filtersReady, new Promise(r => setTimeout(r, 4000))]);
     await R.start();
-    if (R.running) { toast(t('msgStarted'), 'ok'); $('#engineStatus').textContent = ''; }
+    if (engine.muted && noTrack()) R.stop();     // track を使わないとき：ミュート中は認識そのものを止める
+    if (R.running || engine.muted) { toast(t('msgStarted'), 'ok'); $('#engineStatus').textContent = ''; }
     else setRunning(false);
   }
-  function stopEngine(silent) {
+  function stopEngine(silent, keepTab) {
+    engine.micOpenGen++;
     if (engine.recognizer) engine.recognizer.stop();
-    setRunning(false);
+    setRunning(false, keepTab);
     if (!silent) toast(t('msgStopped'));
   }
-  const restartEngine = debounce(() => { if (engine.running) { stopEngine(true); startEngine(); } }, 400);
+  /** 止めて理由を状態欄にも残す（トーストは消えるため） */
+  function stopWithMessage(msg, isErr = true) {
+    stopEngine(true);
+    toast(msg, isErr ? 'err' : undefined);
+    $('#engineStatus').textContent = msg;
+  }
+  // 設定変更での作り直し：タブの共有は続けたまま（タブを選び直させない）
+  const restartEngine = debounce(() => { if (engine.running) { stopEngine(true, true); startEngine(); } }, 400);
+
+  // ======================================================================
+  // マイク選択 & 入力レベルメーター
+  // ======================================================================
+  const METER_MIN = -60, SILENT_DB = -55, SILENT_MS = 5000;
+  const meter = { lastLoud: 0, lastFrame: 0 };
+  function micLabel(d, i) { return d.label || t('micDevice', i + 1); }
+  // プルダウンの「マイク選択を使わない」：start(track) を使わず start()（Chrome の既定マイク）で認識する．
+  // start(track) で認識が始まらない環境（Issue #14）向け．自動で切り替わることもある（localStorage に保存）
+  const MIC_DIRECT = 'direct';
+  function noTrack() { return engine.trackSupported === false || uiState.micDeviceId === MIC_DIRECT; }
+  // プルダウンの「Chrome のタブの音声」：開始時に Chrome の共有画面でタブを選ぶ（getDisplayMedia）．start(track) が必須
+  const MIC_TAB = 'tab';
+  function isTab() { return uiState.micDeviceId === MIC_TAB; }
+  function renderMicSelect() {
+    const sel = $('#micSelect'); if (!sel || !engine.mic) return;
+    const want = uiState.micDeviceId || '';
+    const devs = engine.mic.devices;
+    const tabOk = engine.mic.tabSupported && engine.trackSupported !== false;
+    sel.innerHTML = '<option value="">' + t('micDefault') + '</option>' + devs.map((d, i) => `<option value="${d.deviceId}">${micLabel(d, i).replace(/</g, '&lt;')}</option>`).join('')
+      + (tabOk ? '<option value="' + MIC_TAB + '">' + t('micTab') + '</option>' : '')
+      + '<option value="' + MIC_DIRECT + '">' + t('micDirect') + '</option>';
+    sel.value = want === MIC_DIRECT || (want === MIC_TAB && tabOk) || devs.some(d => d.deviceId === want) ? want : '';
+    const sel2 = $('#mic2Select'); if (!sel2) return;
+    const want2 = uiState.mic2DeviceId || '';
+    sel2.innerHTML = '<option value="">' + t('mic2None') + '</option>' + devs.map((d, i) => `<option value="${d.deviceId}">${micLabel(d, i).replace(/</g, '&lt;')}</option>`).join('');
+    sel2.value = devs.some(d => d.deviceId === want2) ? want2 : '';
+  }
+  function updateMicUI() {
+    const old = engine.trackSupported === false;
+    $('#micSelect').disabled = old || !engine.mic || !engine.mic.supported;
+    const direct = !old && uiState.micDeviceId === MIC_DIRECT, tab = !old && isTab();
+    $('#micOld').hidden = !old && !direct && !tab;
+    $('#micOld').dataset.i18n = direct ? 'micDirectNote' : tab ? 'micTabNote' : 'micOld';   // 言語切替でも正しい文に戻るよう data-i18n ごと替える
+    $('#micOld').textContent = t($('#micOld').dataset.i18n);
+    if (old) $('#micSelect').value = '';
+  }
+  function onMicLevel(e) {
+    const { db, smooth, peak } = e.detail, now = performance.now();
+    const pct = v => Math.max(0, Math.min(100, (v - METER_MIN) / -METER_MIN * 100));
+    $('#micFill').style.clipPath = `inset(0 ${100 - pct(smooth)}% 0 0)`;
+    const pk = $('#micPeak'); pk.style.left = pct(peak) + '%'; pk.style.opacity = peak > METER_MIN + 1 ? 1 : 0;
+    $('#micMeter').classList.toggle('hot', smooth > -6);
+    $('#micMeter').setAttribute('aria-valuenow', Math.round(smooth));
+    $('#micVal').textContent = db <= -99 && !engine.mic.stream ? '' : (smooth <= -99 ? '-∞' : Math.round(smooth) + ' dB');
+    $('#micBox').classList.toggle('idle', !engine.mic.stream);
+    // 認識中に 5 秒以上ほぼ無音なら案内（画面が隠れていて計測が止まっていた間は数えない）
+    if (now - meter.lastFrame > 1000 || db >= SILENT_DB || !engine.mic.stream) meter.lastLoud = now;
+    meter.lastFrame = now;
+    $('#micWarn').hidden = !(engine.running && engine.mic.stream && !engine.muted && !(engine.mic.gateOn && engine.mic.gateReady) && now - meter.lastLoud > SILENT_MS);
+  }
+
+  // ---- 入力の調整（音量・ノイズゲート・2 つ目の入力）・ミュート ----
+  const micOpts = () => ({ gainDb: uiState.micGain || 0, gateOn: !!uiState.micGateOn, gateDb: uiState.micGateDb == null ? -50 : uiState.micGateDb, mix2Vol: (uiState.mic2Vol == null ? 100 : uiState.mic2Vol) / 100, muted: engine.muted });
+  function renderMicAdv() {
+    const o = micOpts();
+    $('#micGain').value = o.gainDb; $('#micGainVal').textContent = (o.gainDb > 0 ? '+' : '') + o.gainDb + ' dB';
+    $('#micGateOn').checked = o.gateOn; $('#micGate').value = o.gateDb; $('#micGateVal').textContent = o.gateDb + ' dB';
+    $('#mic2Vol').value = Math.round(o.mix2Vol * 100); $('#mic2Val').textContent = Math.round(o.mix2Vol * 100) + ' %';
+    $('#micGate').disabled = !o.gateOn;
+  }
+  /** 音声処理まわりの案内・無効表示（旧 Chrome／処理後 track の拒否／AudioContext が未開始） */
+  function updateMicProcUI() {
+    const mic = engine.mic; if (!mic) return;
+    const blocked = noTrack() || mic.procBlocked;
+    ['#micGain', '#micGateOn', '#micGate', '#mic2Select', '#mic2Vol'].forEach(sel => { $(sel).disabled = blocked || !mic.supported; });
+    if (!blocked) { $('#micGate').disabled = !uiState.micGateOn; if (!mic.gateSupported) $('#micGateOn').disabled = $('#micGate').disabled = true; }
+    const note = $('#micProcNote');
+    let msg = '';
+    if (engine.trackSupported === false) msg = t('micProcOld');
+    else if (noTrack()) msg = t('micProcDirect');
+    else if (mic.procBlocked) msg = t('micProcRejected');
+    else if (engine.running && mic.stream && mic.needsProcessing && mic.ctxState !== 'running') msg = t('micProcWait');
+    note.textContent = msg; note.hidden = !msg;
+  }
+  /** outTrack（処理後 or 生）が変わったら，認識中なら新しい track で認識を作り直す */
+  function syncAudioTrack() {
+    const R = engine.recognizer, mic = engine.mic;
+    if (R && mic && engine.running && !noTrack() && mic.stream) {
+      const tr = mic.outTrack;
+      if (tr && tr !== R.audioTrack) { R.fallbackTrack = mic.rawFallback; R.configure({ audioTrack: tr }); }
+    }
+    updateMicProcUI();
+  }
+  function updateMuteUI() {
+    $('#btnMute').textContent = engine.muted ? t('btnUnmute') : t('btnMute');
+    $('#micMuted').hidden = !engine.muted;
+    $('#micBox').classList.toggle('muted', engine.muted);
+  }
+  function setMuted(on) {
+    on = !!on;
+    if (engine.muted === on) return;
+    engine.muted = on;
+    if (engine.mic) engine.mic.configure({ muted: on });
+    if (on) { engine.interim = ''; engine.lastFinal = ''; liveReset(false); stopSpeechTimer(); clearTimeout(engine.transTimer); engine.transTimer = null; clearLines([0, 1, 2, 3], false); }
+    // start(track) 未対応の Chrome：認識そのものを止める／再開する
+    if (engine.running && noTrack() && engine.recognizer) { if (on) engine.recognizer.stop(); else engine.recognizer.start(); }
+    updateMuteUI();
+    toast(t(on ? 'msgMuted' : 'msgUnmuted'), on ? undefined : 'ok');
+  }
+
+  // ---- 声の大きさ（見た目設定 loudReact：overlay へ {type:'level', v} を約 15Hz で送る．オフのときは送らない） ----
+  function syncLoudTimer() {
+    const on = !!S.loudReact && engine.running;
+    if (on && !engine.loudTimer) { engine.loudSent = -1; engine.loudTimer = setInterval(sendLoud, 66); }
+    else if (!on && engine.loudTimer) { clearInterval(engine.loudTimer); engine.loudTimer = null; engine.lastLv = 0; }
+  }
+  function sendLoud() {
+    if (!engine.mic || !engine.mic.stream) return;
+    const now = performance.now(), dt = Math.min(0.3, (now - (engine.loudAt || now)) / 1000); engine.loudAt = now;
+    const x = Math.max(0, Math.min(1, (engine.mic.measure() + 40) / 30));       // -40〜-10 dBFS → 0〜1
+    let v = x * x;                                                            // 普通の声ではあまり動かさず，叫ぶと大きく
+    v = v > engine.lastLv ? v : Math.max(v, engine.lastLv - dt * 3);             // 立上りは即，下がりは約 0.3 秒
+    engine.lastLv = v;
+    const out = Math.round(v * 100) / 100;
+    if (out === engine.loudSent) return;
+    engine.loudSent = out;
+    broadcast({ type: 'level', v: out });                                    // スカラーのみ（OBS の emit_event は配列を落とすため）
+  }
+  function initMic() {
+    const mic = engine.mic;
+    if (!mic) { $('#micBox').hidden = true; return; }
+    mic.addEventListener('devices', renderMicSelect);
+    mic.addEventListener('level', onMicLevel);
+    mic.addEventListener('fallback', () => toast(t('msgMicFallback'), 'err'));
+    mic.addEventListener('ended', async (e) => {
+      if (!engine.running) return;
+      // タブの共有が終わった（「共有を停止」・タブを閉じた）：既定マイクには切り替えず止める
+      if (e.detail && e.detail.tab) { stopWithMessage(t('msgTabEnded'), false); return; }
+      // 使用中のマイクが外れた：既定マイクに戻して認識を続ける
+      toast(t('msgMicEnded'), 'err');
+      try { await mic.open(null); } catch (e) { return; }
+      if (engine.recognizer) engine.recognizer.configure({ audioTrack: mic.outTrack, fallbackTrack: mic.rawFallback });
+      if (uiState.mic2DeviceId) mic.setSecond(uiState.mic2DeviceId);
+    });
+    mic.addEventListener('route', syncAudioTrack);
+    mic.addEventListener('gate', e => {
+      const closed = !e.detail.open && mic.gateOn && mic.gateReady;
+      $('#micGateTag').hidden = !closed; $('#micBox').classList.toggle('gated', closed);
+      if (e.detail.unsupported) updateMicProcUI();
+    });
+    mic.addEventListener('second', e => { if (!e.detail.ok) toast(t('mic2Failed'), 'err'); });
+    const apply = () => { mic.configure(micOpts()); renderMicAdv(); if (!uiState.micGateOn) { $('#micGateTag').hidden = true; $('#micBox').classList.remove('gated'); } updateMicProcUI(); };
+    $('#micGain').addEventListener('input', e => { uiState.micGain = Number(e.target.value); apply(); });
+    $('#micGateOn').addEventListener('change', e => { uiState.micGateOn = e.target.checked; apply(); });
+    $('#micGate').addEventListener('input', e => { uiState.micGateDb = Number(e.target.value); apply(); });
+    $('#mic2Vol').addEventListener('input', e => { uiState.mic2Vol = Number(e.target.value); apply(); });
+    ['#micGain', '#micGateOn', '#micGate', '#mic2Vol'].forEach(sel => $(sel).addEventListener('change', () => ui.save({ micGain: uiState.micGain, micGateOn: !!uiState.micGateOn, micGateDb: uiState.micGateDb, mic2Vol: uiState.mic2Vol })));
+    $('#mic2Select').addEventListener('change', e => {
+      uiState.mic2DeviceId = e.target.value; ui.save({ mic2DeviceId: e.target.value });
+      if (engine.running && mic.stream && !noTrack()) mic.setSecond(e.target.value);
+    });
+    $('#btnMute').addEventListener('click', () => setMuted(!engine.muted));
+    window.addEventListener('keydown', e => {
+      if (e.ctrlKey && e.shiftKey && !e.metaKey && !e.altKey && (e.code === 'KeyM' || e.key.toLowerCase() === 'm')) { e.preventDefault(); setMuted(!engine.muted); }
+    });
+    mic.configure(micOpts()); renderMicAdv(); updateMuteUI();
+    $('#micSelect').addEventListener('change', e => {
+      uiState.micDeviceId = e.target.value; ui.save({ micDeviceId: e.target.value });
+      updateMicUI(); updateMicProcUI();
+      restartEngine();       // 認識中ならストリームを開き直して認識を再起動
+    });
+    mic.refreshDevices(); updateMicUI();
+  }
 
   function setMicPill(st) {
     const p = $('#pillMic');
@@ -373,6 +704,10 @@
     st.textContent = ok ? t('chromeApiOk') : t('chromeApiNo');
     st.className = 'status ' + (ok ? 'ok' : 'warn');
     $('#rowGas').style.opacity = (S.translationMethod === 'gas' || !ok) ? 1 : .6;
+    // 逐次翻訳：GAS で訳すときは別のチェック（既定オフ・注意の確認つき）を出す．Chrome 内蔵のチェックとは別々に覚える
+    const via = tr.liveVia;
+    $('#lblTransLive').hidden = via === 'gas'; $('#lblTransLiveGas').hidden = via !== 'gas';
+    $('#rowTransLive').style.opacity = via ? 1 : .6;
     // モデル状態バッジ
     let needDl = false;
     await Promise.all(S.trans.map(async (l, i) => {
@@ -403,12 +738,12 @@
   let localModelCheckGen = 0;
   async function refreshLocalModelUI() {
     const gen = ++localModelCheckGen;
-    const el = $('#localModelStatus'), btn = $('#btnInstallLocal');
-    if (S.recogModel !== 'local') { el.textContent = ''; btn.hidden = true; btn.disabled = false; return; }
-    const tinyAsr = window.TinyAsrRecognizer.usesTinyAsr({ lang: S.recog, processLocally: true });
-    const a = tinyAsr ? await window.TinyAsrRecognizer.availability() : await window.JimakuRecognizer.localAvailability(S.recog);
-    if (gen !== localModelCheckGen) return;
+    const el = $('#localModelStatus'), btn = $('#btnInstallLocal'), btnEn = $('#btnInstallEn'), enNote = $('#enModelNote'), delGuide = $('#delGuide');
+    const local = S.recogModel === 'local';
+    const tinyAsr = window.TinyAsrRecognizer.usesTinyAsr({ lang: S.recog, processLocally: local });
     if (tinyAsr) {
+      const a = await window.TinyAsrRecognizer.availability();
+      if (gen !== localModelCheckGen) return;
       const map = {
         available: ['ok', t('tinyAsrReady')], downloadable: ['warn', t('tinyAsrModelMissing')],
         downloading: ['warn', t('tinyAsrDownloading')], unavailable: ['err', t('tinyAsrUnavailable')],
@@ -416,13 +751,28 @@
       const [cls, label] = map[a] || ['', a];
       el.className = 'status ' + cls; el.textContent = label;
       btn.textContent = t('tinyAsrInstall'); btn.hidden = a !== 'downloadable'; btn.disabled = a === 'downloading';
+      btnEn.hidden = true; enNote.hidden = true; delGuide.hidden = true; delGuide.open = false;
       return;
     }
+    const a = await window.JimakuRecognizer.localAvailability(S.recog);
+    if (gen !== localModelCheckGen) return;
+    const present = a === 'available' || a === 'downloading';
+    if (local) {
+      const map = { available: ['ok', t('localOk')], downloadable: ['warn', t('localDl')], downloading: ['warn', t('localDling')], unavailable: ['err', t('localNo')], unknown: ['', t('localUnknown')] };
+      const [cls, label] = map[a] || ['', a];
+      el.className = 'status ' + cls; el.textContent = label;
+    } else {
+      el.className = 'status warn'; el.textContent = present ? t('localCloudWarn') : '';
+    }
     btn.textContent = t('btnInstallLocal'); btn.disabled = false;
-    const map = { available: ['ok', t('localOk')], downloadable: ['warn', t('localDl')], downloading: ['warn', t('localDling')], unavailable: ['err', t('localNo')], unknown: ['', t('localUnknown')] };
-    const [cls, label] = map[a] || ['', a];
-    el.className = 'status ' + cls; el.textContent = label;
-    btn.hidden = a !== 'downloadable';
+    btn.hidden = !local || a !== 'downloadable';
+    delGuide.hidden = !present;
+    if (!present) delGuide.open = false;
+    let needEn = local && a === 'available' && !/^en/i.test(S.recog);
+    if (needEn) needEn = (await window.JimakuRecognizer.localAvailability('en-US')) !== 'available';
+    if (gen !== localModelCheckGen) return;
+    enNote.hidden = btnEn.hidden = !needEn;
+    enNote.textContent = needEn ? t('enModelNote') : '';
   }
 
   // ======================================================================
@@ -552,6 +902,7 @@
     renderStyleRows();
     renderPresetSelect();
     $('#overlayUrl').value = overlayUrl(true);
+    syncLoudTimer();
   }
 
   function refreshRecogModeUI() {
@@ -576,16 +927,20 @@
   }
 
   function onSettingChanged(path, el) {
+    // GAS での逐次翻訳：回数制限の注意を読んで，それでもという人だけオンにする
+    if (path === 'transLiveGas' && S.transLiveGas && !window.confirm(t('confirmLiveGas'))) { S.transLiveGas = false; if (el) el.checked = false; }
     syncNums();
     saveSettingsDebounced();
     // 表示に関わるもの → overlay へ
-    if (/^(theme|anim|boxColor|boxRadius|strokeMode|lines|bgcolor|bgTransparent|textAlign|vAlign|whiteSpace|lineSpacing|interim)/.test(path)) pushConfig();
+    if (/^(theme|anim|boxColor|boxRadius|strokeMode|lines|bgcolor|bgTransparent|textAlign|vAlign|whiteSpace|lineSpacing|interim|loud)/.test(path)) pushConfig();
     if (path === 'theme') syncChips('theme');
+    if (path === 'loudReact') syncLoudTimer();
     if (/^(recog|shortPause|recogModel|recogMode|wordBoost)/.test(path)) {
       if (el && el.dataset && el.dataset.restart) restartEngine(); else if (path === 'recogModel' || path === 'recogMode') restartEngine();
     }
     if (path === 'recogModel' || path === 'recog') { refreshLocalModelUI(); refreshRecogModeUI(); }
     if (/^(recog$|trans\.|translationMethod|gasKey)/.test(path)) refreshTranslatorUI();
+    if (/^(recog$|trans\.|transLive$|transLiveGas$|translationMethod|gasKey)/.test(path)) liveReset(true);   // 逐次翻訳：言語や方式が変わったら途中の訳は捨てる
     if (/^(recog$|trans\.|filterOn|extraBad|extraGood)/.test(path)) rebuildFiltersDebounced();
     if (/^trans\.(\d)/.test(path)) { const k = Number(RegExp.$1); if (!S.trans[k] || S.trans[k] === 'none') clearLines([k + 1], false); }
     if (path === 'wordReplace') { rebuildReplace(); updateFilterTest(); }
@@ -721,7 +1076,7 @@
       refreshRecogModeUI();
       $('#langJa').classList.toggle('on', l === 'ja'); $('#langEn').classList.toggle('on', l === 'en');
       ui.save({ lang: l });
-      fillTransSelects(); renderStyleRows(); renderPresetSelect(); setMicPill({ running: engine.running, listening: engine.recognizer && engine.recognizer.listening });
+      renderMicSelect(); updateMuteUI(); updateMicProcUI(); fillTransSelects(); renderStyleRows(); renderPresetSelect(); setMicPill({ running: engine.running, listening: engine.recognizer && engine.recognizer.listening });
       setObsUI(engine.obs.connected ? 'connected' : 'disconnected', '');
       $$('#tabs button').forEach(() => {});
       refreshTranslatorUI(); refreshLocalModelUI(); rebuildFilters();
@@ -749,6 +1104,7 @@
     initTabs();
     initLang();
     initPreview();
+    initMic();
     rebuildReplace(); rebuildFilters(); refreshTranslatorUI(); refreshLocalModelUI();
 
     // ボタン
@@ -756,7 +1112,9 @@
     $('#btnStop').addEventListener('click', () => stopEngine(false));
     $('#btnPopup').addEventListener('click', openPopup); $('#btnPopup2').addEventListener('click', openPopup);
     $('#btnDisplayMode').addEventListener('click', () => setDisplayMode(true)); $('#btnDisplayMode2').addEventListener('click', () => setDisplayMode(true));
-    window.addEventListener('message', e => { if (e.data && e.data.jimakuChanEvent === 'click' && document.body.classList.contains('display-mode')) setDisplayMode(false); });
+    // 字幕表示領域（プレビュー）のクリックで表示モードを出入りする（v1 と同じ操作感・2026-08-27 西村指示）
+    window.addEventListener('message', e => { if (e.data && e.data.jimakuChanEvent === 'click') toggleDisplayMode(); });
+    $('#previewCard').querySelector('.frame').addEventListener('click', e => { if (!e.target.closest('.hud')) toggleDisplayMode(); });   // iframe の外側（枠）をクリックした場合
     window.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('display-mode')) setDisplayMode(false); });
     window.addEventListener('mousemove', () => { if (document.body.classList.contains('display-mode')) showHint(); });
     if (uiState.displayMode) setDisplayMode(true, false);      // 前回表示モードで終わっていれば同じ URL で表示モードから始まる
@@ -785,6 +1143,14 @@
       await window.JimakuRecognizer.installLocal(S.recog);
       refreshLocalModelUI();
     });
+    $('#btnInstallEn').addEventListener('click', async () => { $('#enModelNote').textContent = t('localDling'); await window.JimakuRecognizer.installLocal('en-US', false); refreshLocalModelUI(); });
+    $('#btnNoResultHelp').addEventListener('click', () => {
+      const target = !$('#btnInstallEn').hidden ? $('#btnInstallEn') : $('#localModelStatus');
+      const d = target.closest('details'); if (d) d.open = true;
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      target.focus && target.focus();
+    });
+    $('#btnCopyChromeUrl').addEventListener('click', () => { navigator.clipboard.writeText($('#delUrlText').textContent).then(() => toast(t('msgCopied'), 'ok')); });
     $('#btnObsConnect').addEventListener('click', () => obsConnect(false));
     $('#btnObsDisconnect').addEventListener('click', () => engine.obs.disconnect());
     $('#btnObsAddSource').addEventListener('click', obsAddSource);
@@ -838,7 +1204,7 @@
     // 秘密のショートカット: Ctrl/Cmd+Shift+D で表示ウィンドウ
     window.addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'd') { e.preventDefault(); openPopup(); } });
 
-    window.jimakuApp = { get S() { return S; }, store, engine, showLine, startEngine, stopEngine, displayConfig, overlayUrl };
+    window.jimakuApp = { get S() { return S; }, store, engine, live, showLine, startEngine, stopEngine, displayConfig, overlayUrl };
   }
 
   document.addEventListener('DOMContentLoaded', init);

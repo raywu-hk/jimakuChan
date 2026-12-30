@@ -1,6 +1,7 @@
 import { chromium } from 'playwright';
 const root = new URL('../../', import.meta.url).href;
 const b = await chromium.launch(); const ctx = await b.newContext({ viewport:{width:1280,height:900} });
+await ctx.addInitScript({ path: 'fake_sr.js' });
 const p = await ctx.newPage();
 const errs=[]; p.on('console', m => { if (m.type()==='error'||m.type()==='warning') errs.push(m.type()+': '+m.text()); }); p.on('pageerror', e => errs.push('PAGEERR: '+e.message));
 await p.goto(root + 'index.html'); await p.waitForTimeout(2500);

@@ -17,7 +17,8 @@ assert.doesNotMatch(recognitionBlock, /\['zh-HK',\s*'zh-HK']/, 'old Hong Kong re
 
 assert.match(appSource, /\['zh-HK',\s*'中文\(香港\)'/, 'translation language list must keep zh-HK');
 assert.doesNotMatch(appSource, /\['yue-Hant-HK',\s*'中文\(香港\)'/, 'translation language list must not use the speech locale');
-assert.match(appSource, /\^\(ja\|zh\|th\|ko\|yue\)/, 'Cantonese recognition must still strip CJK spaces');
+assert.match(appSource, /\^\(ja\|zh\|th\|yue\)/, 'Cantonese recognition must still strip CJK spaces');
+assert.doesNotMatch(appSource, /\^\(ja\|zh\|th\|ko\|yue\)/, 'Korean spaces should not be removed by the CJK cleanup');
 
 const store = Object.create(null);
 globalThis.localStorage = {

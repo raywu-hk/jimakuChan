@@ -20,11 +20,31 @@ body { font-family: 'M PLUS Rounded 1c', 'Zen Kaku Gothic New', sans-serif; }
 .stage[data-align="right"]   { text-align: right; }
 /*
  * 折り返さない（1 行ティッカー）モード：
- *   行を rtl にして，はみ出しを「左側」へ逃がす（右端に最新が常に見える）．短いうちは textAlign どおりに並ぶ．
- *   中身 .txt は ltr に戻すので文字順は変わらない．過去の確定結果は overlay.js が同じ行に蓄積する
+ *   窓（.win）を rtl ＋ overflow:hidden にして，最新が右端に見え，古い方が左へ流れて消えるようにする．
+ *   途中結果が長くなって「認識中マーカー」（既定 <<）が画面外へ出てしまうときだけ，
+ *   そのマーカーを行の左端へ貼り付けて残す（.line.is-over）．マーカーは途中結果があるときだけ出る．
+ *   通常（折り返し）モードでは .mk を隠し，.win を display:contents にして従来どおりの表示に戻す．
  */
-.line[data-wrap="nowrap"]      { white-space: nowrap; direction: rtl; }
-.line[data-wrap="nowrap"] .txt { direction: ltr; unicode-bidi: isolate; max-width: none; }
+.line:not([data-wrap="nowrap"]) > .mk { display: none; }
+.mk:empty { display: none; }
+.win { display: contents; }
+.line[data-wrap="nowrap"] {
+  position: relative; white-space: nowrap; direction: ltr;
+}
+.line[data-wrap="nowrap"] > .win {
+  display: block; direction: rtl;
+  overflow: hidden;
+  padding: .4em .3em .4em 0; margin: -.4em 0;   /* 上下：縁取り・グローを切らない／右：最新の文字の縁が窓で切れないように */
+}
+.line[data-wrap="nowrap"] > .win > .txt { direction: ltr; unicode-bidi: isolate; max-width: none; }
+/* 左端に残したマーカー（あふれている間だけ） */
+.line[data-wrap="nowrap"] > .mk { display: none; position: absolute; left: 0; top: 0; }
+.line[data-wrap="nowrap"].is-over > .mk { display: inline-block; }
+/* マーカーの右側で文字が吸い込まれて消えるように，その分だけ窓をぼかす */
+.line[data-wrap="nowrap"].is-over > .win {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, transparent calc(var(--mkw, 1.5em) * .55), #000 calc(var(--mkw, 1.5em) + .45em));
+          mask-image: linear-gradient(to right, transparent 0, transparent calc(var(--mkw, 1.5em) * .55), #000 calc(var(--mkw, 1.5em) + .45em));
+}
 
 /* ---- 1 行 = 1 スロット（認識 / 翻訳1 / 翻訳2 / 翻訳3） ---- */
 .line {
@@ -51,12 +71,12 @@ body { font-family: 'M PLUS Rounded 1c', 'Zen Kaku Gothic New', sans-serif; }
  *                  ような miter のトゲが出ない）．影の本数は overlay.js が幅に応じて生成（最大 200 本程度）
  *   sharp        … -webkit-text-stroke（2倍幅）．軽量だが鋭角にトゲが出る
  */
-.txt {
+.txt, .mk {
   position: relative; z-index: 0;
   display: inline-block; max-width: 100%;
   white-space: inherit;
 }
-.txt::before {
+.txt::before, .mk::before {
   content: attr(data-text);
   position: absolute; inset: 0; z-index: -1;
   color: transparent;
@@ -64,7 +84,8 @@ body { font-family: 'M PLUS Rounded 1c', 'Zen Kaku Gothic New', sans-serif; }
   pointer-events: none;
   white-space: inherit;
 }
-.line[data-stroke="sharp"] .txt::before {
+.line[data-stroke="sharp"] .txt::before,
+.line[data-stroke="sharp"] .mk::before {
   text-shadow: var(--extra-shadow, none);
   -webkit-text-stroke: calc(var(--sw) * 2) var(--sc);
   text-stroke: calc(var(--sw) * 2) var(--sc);
@@ -98,7 +119,34 @@ body { font-family: 'M PLUS Rounded 1c', 'Zen Kaku Gothic New', sans-serif; }
 .stage[data-anim="fade"] .line.animate .txt { animation: jc-fade .22s ease-out both; }
 .stage[data-anim="rise"] .line.animate .txt { animation: jc-rise .28s cubic-bezier(.2,.8,.2,1) both; }
 .stage[data-anim="pop"]  .line.animate .txt { animation: jc-pop  .30s cubic-bezier(.2,.8,.2,1) both; }
-.line.fade-out .txt { transition: opacity .35s ease; opacity: 0; }
+.line.fade-out .txt,
+.line.fade-out .mk { transition: opacity .35s ease; opacity: 0; }
+
+/*
+ * 声の大きさで字幕が反応（loudReact）：認識中の行（#line0 に .loud-live）だけ，--lv(0〜1) に応じて拡大＋グロー（強は軽い揺れも）．
+ * 縁取り（.txt::before）を壊さないよう，transform は行コンテナ（.line）にかける．拡大の起点は配置に合わせる．
+ */
+.stage { --ox: center; --oy: bottom; --lvmax: .35; }
+.stage[data-align="left"]  { --ox: left; }
+.stage[data-align="right"] { --ox: right; }
+.stage[data-valign="top"]    { --oy: top; }
+.stage[data-valign="middle"] { --oy: center; }
+.stage[data-loud="weak"]   { --lvmax: .18; }
+.stage[data-loud="mid"]    { --lvmax: .35; }
+.stage[data-loud="strong"] { --lvmax: .6; }
+.line.loud-live {
+  --lv: 0;
+  transform-origin: var(--ox) var(--oy);
+  transform: scale(calc(1 + var(--lvfit, var(--lvmax)) * var(--lv)));   /* --lvfit：はみ出さない上限（overlay.js が文字幅から計算） */
+  filter: drop-shadow(0 0 calc(var(--lv) * .45em) var(--glow, #fff));
+  transition: transform .09s linear, filter .09s linear;
+}
+.stage[data-loud="strong"] .line.loud-live { animation: jc-shake .11s linear infinite; }
+@keyframes jc-shake {
+  0%, 100% { translate: 0 0; rotate: 0deg; }
+  25% { translate: calc(var(--lv) * 3px) calc(var(--lv) * -2px); rotate: calc(var(--lv) * .7deg); }
+  75% { translate: calc(var(--lv) * -3px) calc(var(--lv) * 2px); rotate: calc(var(--lv) * -.7deg); }
+}
 
 /* プレビュー用の下地（設定画面の iframe 内でのみ .preview が付く） */
 body.preview.checker {

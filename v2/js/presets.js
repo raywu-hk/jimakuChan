@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  const VERSION = '2026.08.18 22:44';   // 更新時に日付＋時刻（JST）を書き換える
+  const VERSION = '2026.11.28 19:58';   // 更新時に日付＋時刻（JST）を書き換える
   const KEY = 'jimakuChan_v2_presets';
   const KEY_UI = 'jimakuChan_v2_ui';
 
@@ -23,11 +23,14 @@
     wordBoost: '', wordBoostStrength: 5,
     // 翻訳
     trans: ['en', 'none', 'none'], translationMethod: 'chrome', gasKey: '',
+    transLive: true, transLiveInterval: 1000,   // 逐次翻訳：話している途中の文も訳して翻訳行を書き換える（既定オン・Chrome 内蔵翻訳のとき）
+    transLiveGas: false,                        // GAS での逐次翻訳：回数制限があるので既定オフ．注意の確認を経てオンにした人だけ
     // 見た目
     theme: 'outline', anim: 'none', boxColor: 'rgba(0,0,0,0.55)', boxRadius: 12, strokeMode: 'round',
     lines: [line(), line(), line(), line()],
     bgcolor: '#00ff00', bgTransparent: true, textAlign: 'center', vAlign: 'bottom', whiteSpace: 'normal',
     lineSpacing: [0, 0, 0], interimLeft: ' << ', interimRight: ' >>', interimOpacity: 100,
+    loudReact: false, loudStrength: 'mid',   // 声の大きさで字幕が反応（既定オフ）
     // フィルタ・辞書
     filterOn: true, extraBad: '', extraGood: '', wordReplace: '',
     // OBS
@@ -155,6 +158,15 @@
           if (!bAnim && s.anim === 'rise') s.anim = 'none';
         }
         d.defaultsRev = 2;
+      }
+      // 既定値の改訂（rev3, 2026-11-27）：逐次翻訳の既定をオンに変更．公開直後（既定オフ）の数時間に保存された値にも false が入っているので，
+      // 既存の利用者も一度だけオンにそろえる（その後に利用者がオフにした場合はそのまま尊重する）
+      if (!(d.defaultsRev >= 3)) {
+        for (const p of Object.values(d.presets)) {
+          const s = p && p.settings; if (!s) continue;
+          if (s.transLive === false) s.transLive = true;
+        }
+        d.defaultsRev = 3;
       }
       migrateRecogInData(d);
       this.data = d;

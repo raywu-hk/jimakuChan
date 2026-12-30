@@ -9,6 +9,7 @@ const appSource = await readFile(new URL('../../js/app.js', import.meta.url), 'u
 const indexSource = await readFile(new URL('../../index.html', import.meta.url), 'utf8');
 let clock = 0;
 let nextTimerId = 0;
+let getUserMediaCalls = 0;
 const timers = new Map();
 function setFakeTimeout(callback, delay) {
   const id = ++nextTimerId;
@@ -29,7 +30,7 @@ const context = {
   window: {
     location: { protocol: 'https:' },
     isSecureContext: true,
-    navigator: { mediaDevices: { getUserMedia: async () => { throw new Error('must not request microphone without a model'); } } },
+    navigator: { mediaDevices: { getUserMedia: async () => { getUserMediaCalls++; throw new Error('must not request microphone without a model'); } } },
     caches: { open: async () => ({ match: async () => null }) },
     Worker: class {},
     WebAssembly,
@@ -45,6 +46,11 @@ vm.runInNewContext(source, context);
 vm.runInNewContext(recognizerSource, context);
 
 const { TinyAsrRecognizer } = context.window;
+class FakeMediaStream {
+  constructor(tracks) { this.tracks = tracks; }
+  getTracks() { return this.tracks; }
+}
+context.window.MediaStream = FakeMediaStream;
 assert.ok(TinyAsrRecognizer, 'TinyASR recognizer should be exported');
 assert.equal(TinyAsrRecognizer.usesTinyAsr({ lang: 'yue-Hant-HK', processLocally: true }), true);
 assert.equal(TinyAsrRecognizer.usesTinyAsr({ lang: 'yue-Hant-HK', processLocally: false }), false);
@@ -56,6 +62,24 @@ const savedMode = { lang: 'yue-Hant-HK', processLocally: true, mode: 'restart' }
 assert.equal(TinyAsrRecognizer.supportsSessionMode(savedMode), false);
 assert.equal(savedMode.mode, 'restart', 'checking TinyASR mode support should not change the saved setting');
 assert.equal(TinyAsrRecognizer.modelLanguage('yue-Hant-HK'), 'yue');
+let externalTrackStops = 0;
+const externalTrack = { stop() { externalTrackStops++; } };
+const sharedInput = new TinyAsrRecognizer({ audioTrack: externalTrack });
+sharedInput._stream = await sharedInput._openInputStream();
+assert.equal(sharedInput._stream.getTracks()[0], externalTrack, 'TinyASR should consume the mic controller track');
+assert.equal(getUserMediaCalls, 0, 'TinyASR should not open a second microphone when a shared track is provided');
+sharedInput._cleanupAudio();
+assert.equal(externalTrackStops, 0, 'TinyASR cleanup should not stop the mic controller track');
+let ownedTrackStops = 0;
+context.window.navigator.mediaDevices.getUserMedia = async () => {
+  getUserMediaCalls++;
+  return new FakeMediaStream([{ stop() { ownedTrackStops++; } }]);
+};
+const directInput = new TinyAsrRecognizer();
+directInput._stream = await directInput._openInputStream();
+assert.equal(getUserMediaCalls, 1, 'TinyASR should still open its own microphone when no shared track is provided');
+directInput._cleanupAudio();
+assert.equal(ownedTrackStops, 1, 'TinyASR cleanup should stop a stream it opened itself');
 for (const script of ['i18n', 'recognizer', 'app']) {
   assert.ok(indexSource.includes(`<script src="./js/${script}.js"></script>`), `${script}.js should use its unversioned local asset URL`);
 }
@@ -100,7 +124,7 @@ const appContext = {
   })[selector],
   $$: () => [],
   t: (...args) => i18nContext.window.i18n.t(...args),
-  fillTransSelects() {}, renderStyleRows() {}, renderPresetSelect() {}, setMicPill() {},
+  fillTransSelects() {}, renderStyleRows() {}, renderPresetSelect() {}, renderMicSelect() {}, updateMuteUI() {}, updateMicProcUI() {}, setMicPill() {},
   setObsUI() {}, refreshTranslatorUI() {}, refreshLocalModelUI() {}, rebuildFilters() {},
 };
 const refreshRecogMode = appSource.match(/function refreshRecogModeUI\(\) \{[\s\S]*?\n  \}/);
@@ -127,12 +151,14 @@ const interimHandler = appSource.match(/function onInterim\(text(?:, tinyAsr = f
 const finalHandler = appSource.match(/async function onFinal\(text, detail = \{\}(?:, tinyAsr = false)?\) \{[\s\S]*?\n  \}/);
 assert.ok(interimHandler, 'subtitle interim handler should exist');
 assert.ok(finalHandler, 'subtitle final handler should exist');
+assert.match(appSource, /if \(tinyAsr && engine\.mic && engine\.mic\.track\) opts\.audioTrack = engine\.mic\.outTrack \|\| engine\.mic\.track;/, 'TinyASR should receive the selected and processed mic track');
 const subtitleCalls = [];
 const translationInputs = [];
 const subtitleContext = {
   S: { recog: 'yue-Hant-HK', trans: ['en'], bouyomi: false },
   engine: {
     filterRecog: null, filterTrans: [], speechTimer: null,
+    shown: [{ text: '' }, { text: '' }, { text: '' }, { text: '' }], muted: false,
     translator: {
       translateAll: async text => {
         translationInputs.push(text);
@@ -142,6 +168,7 @@ const subtitleContext = {
   },
   tidy: text => String(text || '').trim(), applyReplace: text => text,
   filt: (_filter, text) => text,
+  live: { gen: 0, holdUntil: 0 }, liveQueue() {}, liveReset() {}, liveHoldMs: () => 0,
   t: key => key,
   endWelcome() {}, showLine: (...args) => subtitleCalls.push(args),
   startSpeechTimer() {}, setPill() {}, startTransTimer() {}, updateTransCount() {},
@@ -272,6 +299,7 @@ let trackStopped = 0;
 let contextClosed = 0;
 let workerTerminated = 0;
 const stopped = new TinyAsrRecognizer();
+stopped._ownsStream = true;
 stopped._stream = { getTracks: () => [{ stop: () => { trackStopped++; } }] };
 stopped._context = { close: () => { contextClosed++; } };
 stopped._worker = { terminate: () => { workerTerminated++; } };

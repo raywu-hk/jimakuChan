@@ -53,6 +53,7 @@
         <div class="tbar trans" title="翻訳テキストが消えるまで"><i id="barTrans"></i><b id="barTransT"></b></div>
       </div>
       <span class="status" id="engineStatus"></span>
+      <button class="btn mini" id="btnNoResultHelp" hidden data-i18n="btnNoResultHelp">英語モデルの取得へ</button>
       <button class="btn" id="btnDisplayMode" data-i18n-title="displayModeTitle" title="設定を隠して字幕だけにする（クリック／Esc で戻る）"><span class="ico">🖥</span><span data-i18n="btnDisplayMode">表示モード</span></button>
       <button class="btn ghost" id="btnPopup" title="別ウィンドウ（必要な場合）"><span class="ico">🪟</span><span data-i18n="btnPopup">別窓</span></button>
     </div>
@@ -82,6 +83,55 @@
 
       <div class="card">
         <h3><span class="em">🎤</span><span data-i18n="hRecog">音声認識</span></h3>
+        <div class="micbox" id="micBox">
+          <div class="microw">
+            <label for="micSelect" class="miclabel"><span class="micico">🎤</span><span data-i18n="lMic">音声入力</span></label>
+            <select id="micSelect"></select>
+          </div>
+          <div class="hint miclinehint" data-i18n="micLineHint">マイクのほか，ライン入力やオーディオインターフェースもここで選べます</div>
+          <div class="microw">
+            <span class="miclabel dim" data-i18n="lMicLevel">入力レベル</span>
+            <div class="meterwrap">
+              <div class="meter" id="micMeter" role="meter" aria-valuemin="-60" aria-valuemax="0">
+                <i class="mfill" id="micFill"></i><i class="mpeak" id="micPeak"></i>
+              </div>
+              <div class="mticks"><span>-60</span><span>-40</span><span>-20</span><span>-10</span><span>0 dB</span></div>
+            </div>
+            <span class="mval" id="micVal">-∞</span>
+          </div>
+          <div class="microw">
+            <button class="btn mini" id="btnMute">ミュート</button>
+            <span class="mutetag" id="micMuted" hidden data-i18n="micMuted">ミュート中</span>
+            <span class="gatetag" id="micGateTag" hidden data-i18n="micGateClosed">ゲート閉</span>
+            <span class="hint" data-i18n="muteHelp">字幕を一時停止（Ctrl+Shift+M）</span>
+          </div>
+          <div class="micnote warn" id="micWarn" hidden data-i18n="micNoSound">音が届いていません（マイクの選択を確認）</div>
+          <div class="micnote" id="micOld" hidden data-i18n="micOld">マイクを選ぶには Chrome を最新版に更新してください</div>
+          <details class="adv micadv" id="micAdv">
+            <summary data-i18n="advMic">入力の調整（音量・ノイズゲート・2 つ目の入力）</summary>
+            <div class="microw">
+              <label for="micGain" class="miclabel dim" data-i18n="lMicGain">音量</label>
+              <input type="range" id="micGain" min="-12" max="24" step="1" value="0">
+              <span class="mval" id="micGainVal">0 dB</span>
+            </div>
+            <div class="microw">
+              <label class="miclabel dim switch" style="gap:6px"><input type="checkbox" id="micGateOn"><span data-i18n="lMicGate">ゲート</span></label>
+              <input type="range" id="micGate" min="-70" max="-30" step="1" value="-50">
+              <span class="mval" id="micGateVal">-50 dB</span>
+            </div>
+            <div class="microw">
+              <label for="mic2Select" class="miclabel dim" data-i18n="lMic2">2 つ目の入力</label>
+              <select id="mic2Select"></select>
+            </div>
+            <div class="microw">
+              <label for="mic2Vol" class="miclabel dim" data-i18n="lMic2Vol">音量</label>
+              <input type="range" id="mic2Vol" min="0" max="200" step="5" value="100">
+              <span class="mval" id="mic2Val">100 %</span>
+            </div>
+            <div class="micnote" id="micProcNote" hidden></div>
+            <div class="micnote" data-i18n="micProcHelp">ゲート：しきい値より小さい音を消します．2 つ目の入力：コラボ相手やゲームの音声も字幕にします．どちらも既定はオフです</div>
+          </details>
+        </div>
         <div class="kv">
           <label data-i18n="lRecogLang">認識する言語</label>
           <select data-bind="recog" data-restart="1"><!-- 選択肢は app.js（RECOG_LANGS）で生成 --></select>
@@ -103,10 +153,27 @@
               <span class="hint" id="recogModeStatus" hidden data-i18n="tinyAsrModeUnsupported">TinyASR は常時ストリーミングで動くため，この設定は使いません（保存値は保持）</span>
             </div>
             <label data-i18n="lRecogModel">認識モデル</label>
+            <div>
             <div class="row" style="margin:0">
               <div class="seg pinky" data-seg="recogModel"><button data-val="cloud" data-i18n="modelCloud">クラウド（Google）</button><button data-val="local" data-i18n="modelLocal">ローカル（PC内）</button></div>
               <span class="status" id="localModelStatus"></span>
               <button class="btn mini" id="btnInstallLocal" hidden data-i18n="btnInstallLocal">モデルを取得</button>
+              <button class="btn mini" id="btnInstallEn" hidden data-i18n="btnInstallEn">英語モデルも取得</button>
+            </div>
+            <div class="status" id="enModelNote" hidden style="margin-top:4px"></div>
+            <details id="delGuide" hidden style="margin-top:8px;font-size:12px;color:var(--mute,#888)">
+              <summary style="cursor:pointer" data-i18n="delGuideSummary">詳しい人向け：ローカルモデルを消すには</summary>
+              <div style="margin-top:6px;padding:10px 12px;border:1px solid var(--line2);border-radius:10px;background:var(--bg2);line-height:1.7">
+                <div class="row" style="margin:4px 0"><code id="delUrlText">chrome://settings/accessibility</code><button class="btn mini" id="btnCopyChromeUrl" data-i18n="btnCopy">コピー</button></div>
+                <ol style="margin:6px 0 6px 18px;padding:0">
+                  <li data-i18n="delStep1">コピーしたアドレスを Chrome のアドレスバーに貼り付けて開く</li>
+                  <li data-i18n="delStep2">「自動字幕起こし」をオンにする（オンにすると，インストール済みの言語の一覧が表示されます）</li>
+                  <li data-i18n="delStep3">一覧の言語をすべて削除する</li>
+                  <li data-i18n="delStep4">「自動字幕起こし」をオフに戻し，Chrome を起動し直す</li>
+                </ol>
+                <div class="hint" data-i18n="delGuideNote">注意：ローカルを選ぶと，モデルの再ダウンロードが必要になります．</div>
+              </div>
+            </details>
             </div>
             <label data-i18n="lWordBoost">優先語句</label>
             <div>
@@ -131,6 +198,12 @@
         <span class="status" id="chromeApiStatus"></span>
         <button class="btn mini" id="btnDownloadModels" hidden data-i18n="btnDlModels">翻訳モデルをダウンロード</button>
       </div>
+      <div class="row" id="rowTransLive">
+        <label class="switch" id="lblTransLive"><input type="checkbox" data-bind="transLive"> <span data-i18n="transLiveOn">話している途中から翻訳を出す（逐次翻訳）</span></label>
+        <label class="switch" id="lblTransLiveGas" hidden><input type="checkbox" data-bind="transLiveGas"> <span data-i18n="transLiveGasOn">話している途中から翻訳を出す（逐次翻訳・GAS は回数制限に注意）</span></label>
+        <input type="number" class="sm" data-bind="transLiveInterval" min="250" step="250"> <span class="hint" data-i18n="msTransLive">ミリ秒ごとに更新（500:こまめ / 1000:普通 / 2000:ゆっくり）</span>
+      </div>
+      <p class="help" data-i18n="transLiveHelp">認識が確定する前の文も訳して，翻訳の行を書き換えていきます（確定したら全文を訳し直します）．翻訳 1・2・3 は同時にそろって更新します．書き換えが速くて読みにくいときは更新の間隔を長くしてください．Google翻訳 (GAS) は 1 日の回数制限があるので最初はオフです（オンにしても更新は 2 秒に 1 回まで）．</p>
       <div class="row" id="rowGas">
         <label data-i18n="lGasKey">GAS キー</label>
         <input type="text" data-bind="gasKey" class="grow" data-i18n-ph="phGasKey" placeholder="Google Apps Script のデプロイ ID">
@@ -162,10 +235,10 @@
     </div>
 
     <div class="card">
-      <h3><span class="em">🔤</span><span data-i18n="hText">文字</span><small data-i18n="textHelp">認識・翻訳1・2・3 それぞれに設定できます（サイズ 0 でその行を非表示／「1行表示」= 折り返さず最新を右端に，過去は左へ流す）</small></h3>
+      <h3><span class="em">🔤</span><span data-i18n="hText">文字</span><small data-i18n="textHelp">認識・翻訳1・2・3 それぞれに設定できます（サイズ 0 でその行を非表示／「1行表示」= 折り返さず最新を右端に，長く喋ると左の「認識途中の印」が左端に残る）</small></h3>
       <div class="tblwrap">
       <table class="styletbl">
-        <thead><tr><th></th><th data-i18n="thFont">フォント</th><th data-i18n="thColor">文字色</th><th data-i18n="thStrokeColor">フチ色</th><th data-i18n="thSize">サイズ</th><th data-i18n="thWeight">太さ</th><th data-i18n="thStroke">縁取り</th><th data-i18n="thNowrap" title="折り返さず 1 行で表示．最新の結果が右端に見え，過去の結果は左へはみ出していきます">1行表示</th></tr></thead>
+        <thead><tr><th></th><th data-i18n="thFont">フォント</th><th data-i18n="thColor">文字色</th><th data-i18n="thStrokeColor">フチ色</th><th data-i18n="thSize">サイズ</th><th data-i18n="thWeight">太さ</th><th data-i18n="thStroke">縁取り</th><th data-i18n="thNowrap" title="折り返さず 1 行で表示．最新の結果が右端に見え，認識途中の文が長くなって左の印（既定 &lt;&lt;）が画面の外へ流れ出るときは，その印だけ左端に残ります">1行表示</th></tr></thead>
         <tbody id="styleRows"></tbody>
       </table>
       </div>
@@ -198,8 +271,14 @@
         <div class="row" style="margin:0">
           <span class="hint" data-i18n="left">左</span><input type="text" data-bind="interimLeft" class="sm" style="width:5em">
           <span class="hint" data-i18n="right">右</span><input type="text" data-bind="interimRight" class="sm" style="width:5em">
-          <span class="hint" data-i18n="interimHelp">確定前の文字を挟む記号（空欄で印なし）</span>
+          <span class="hint" data-i18n="interimHelp">確定前の文字を挟む記号（空欄で印なし）．「1行表示」では左の印が流れて消えないよう左端に残ります</span>
           <span class="hint" data-i18n="lInterimOpacity">濃さ</span><input type="range" data-bind="interimOpacity" min="20" max="100" step="5" style="width:80px"><span class="num" data-num="interimOpacity"></span><span class="hint">%</span>
+        </div>
+        <label data-i18n="lLoud">声の大きさ</label>
+        <div class="row" style="margin:0">
+          <label class="switch"><input type="checkbox" data-bind="loudReact"> <span data-i18n="loudOn">叫ぶと字幕が大きくなる</span></label>
+          <div class="seg" data-seg="loudStrength"><button data-val="weak" data-i18n="loudWeak">弱</button><button data-val="mid" data-i18n="loudMid">中</button><button data-val="strong" data-i18n="loudStrong">強</button></div>
+          <span class="hint" data-i18n="loudHelp">認識中の行だけ．強は揺れも付きます</span>
         </div>
       </div>
     </div>
@@ -338,6 +417,7 @@
 <script src="./js/bouyomichan_client.js"></script>
 <script src="./js/chrome_translator.js"></script>
 <script src="./js/filter.js"></script>
+<script src="./js/mic.js"></script>
 <script src="./js/recognizer.js"></script>
 <script src="./js/tinyasr.js"></script>
 <script src="./js/translator.js"></script>
