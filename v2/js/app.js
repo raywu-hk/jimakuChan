@@ -296,6 +296,19 @@
               : t('msgMicDenied');
         toast(message, 'err'); setRunning(false);
         $('#engineStatus').textContent = message;
+        if (tinyAsr && code === 'model-not-installed') {
+          refreshLocalModelUI().then(() => {
+            const button = $('#btnInstallLocal');
+            const opts = { lang: S.recog, processLocally: S.recogModel === 'local' };
+            if (!window.TinyAsrRecognizer.usesTinyAsr(opts) || button.hidden || button.disabled) return;
+            const basicTab = $('#tabs button[data-tab="basic"]');
+            if (basicTab && !basicTab.classList.contains('on')) basicTab.click();
+            const details = button.closest('details');
+            if (details) details.open = true;
+            button.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            button.focus();
+          });
+        }
       }
       else $('#engineStatus').textContent = e.detail.message || '';
     });

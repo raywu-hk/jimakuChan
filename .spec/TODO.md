@@ -208,3 +208,9 @@
 - [x] Independent workstreams：n/a．既定値，保存データ移行，TinyASR ルーティングが同じ設定契約を共有するため，一つの直列作業として扱う
 - [x] Shared mutable state：既存プロファイルは `ja`／`cloud`／`autoStart: true` の旧実効値を含めて保持し，新規／リセットだけを `yue-Hant-HK`／`local`／`autoStart: false` にする一回限りの移行を実装・検証する
 - [x] Smallest safe decomposition：既存ルーティングと手動モデル取得を再利用し，プリセット既定値・回帰テスト・`v2/README.md` を更新して対象テスト，構文検査，`git diff --check` を実行する
+
+## 今回の作業：TinyASR 未取得時のモデル取得ボタンへフォーカス（2026-12-30）
+- [x] ブラウザー回帰テストを追加し，別タブから Start しても未取得モデルのボタンへフォーカスしない現状を修正前に確認する
+- [x] TinyASR の `model-not-installed` のときだけモデル状態を更新し，基本タブと取得ボタンを含む詳細を開いて，ボタンをスクロール・フォーカスする
+- [x] フォーカスでダウンロードが始まらないことと，他の TinyASR エラーでタブ／フォーカスを変更しないことを確認し，既存のライブ翻訳テストで他バックエンドの継続動作を確認する
+- [x] TinyASR テスト，ブラウザー回帰テスト，JavaScript 構文検査，`git diff --check` を実行する
