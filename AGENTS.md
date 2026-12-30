@@ -11,6 +11,8 @@
 - Treat the code as the source of truth. Confirm behavior in the implementation when documentation and code disagree, then update the relevant documentation if needed.
 - Trace the affected behavior from its entry point to its output before editing. Do not assume v1 and v2 share a code path.
 - Keep changes small and follow the style and structure of nearby code. Do not add a framework or dependency unless the task needs it.
+- Before implementing HTML, CSS, or client-side JavaScript changes, search `modern-web-guidance` for the relevant browser capability or UI pattern, retrieve a matching guide, and verify the change against it. Include performance, accessibility, and security work.
+- Use `modern-web-guidance`'s `legacy-scan` only for broad, open-ended modernization or legacy-pattern reviews. Do not use it for a specific feature or component.
 - Keep v1 and v2 behavior separate unless the task explicitly asks for parity. Preserve each app's existing settings and data formats.
 - Keep UI text consistent with the app's Japanese and English language support.
 - Avoid changing generated assets, bundled fonts, or model files unless the task requires it.
