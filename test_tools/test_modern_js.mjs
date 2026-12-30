@@ -3,12 +3,14 @@ import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 
 const read = path => readFile(new URL(path, import.meta.url), 'utf8');
-const [mainSource, overlaySource, filterSource, presetsSource, translatorSource] = await Promise.all([
+const [mainSource, overlaySource, filterSource, presetsSource, translatorSource, indexSource, videoHypeSource] = await Promise.all([
   read('../main.html'),
   read('../v2/js/overlay.js'),
   read('../v2/js/filter.js'),
   read('../v2/js/presets.js'),
   read('../v2/js/translator.js'),
+  read('../index.html'),
+  read('../v2/tools/promo_video/video_hype.html'),
 ]);
 
 function extractFunction(source, signature) {
@@ -93,4 +95,51 @@ assert.equal(await translator._gas('hello', 'en', 'ja'), 'translated');
 assert.equal(timeoutMs, 12000);
 assert.equal(fetchSignal, expectedSignal);
 
-console.log('Modern JavaScript URL, UTF-8, sorting, cloning, and timeout checks passed.');
+function trustedTypesContainer(rejectInnerHTML = true) {
+  let children = [{}];
+  return {
+    get childCount() { return children.length; },
+    replaceChildren(...nextChildren) { children = nextChildren; },
+    set innerHTML(_) {
+      if (rejectInnerHTML) throw new TypeError('Trusted Types blocked innerHTML');
+      children = [];
+    },
+  };
+}
+
+const clearFailures = [];
+const noticeMsg = trustedTypesContainer();
+const statusEl = { style: {}, textContent: '' };
+const noticeContext = {
+  document: { getElementById: id => ({ recogModelStatus: statusEl, onDeviceNoticeMsg: noticeMsg })[id] },
+  window: {},
+  getRecognitionModel: () => 'cloud',
+  updateOnDeviceNoticeVisibility() {},
+};
+const checkOnDeviceAvailability = extractFunction(indexSource, 'function checkOnDeviceAvailability()');
+vm.runInNewContext(`${checkOnDeviceAvailability}\nthis.checkOnDeviceAvailability = checkOnDeviceAvailability;`, noticeContext);
+try { noticeContext.checkOnDeviceAvailability(); } catch (error) { clearFailures.push(`v1 notice: ${error.message}`); }
+
+const content = trustedTypesContainer();
+const emoji = trustedTypesContainer();
+const videoElements = { bg: { style: {} }, rays: { style: {} }, speed: { style: {} }, content, emo: emoji };
+const videoContext = {
+  PAL: [['#fff', '#000', '#f0f']],
+  cutEls: {},
+  $: id => videoElements[id],
+  document: { createElement: () => { throw new Error('unexpected element creation'); } },
+};
+const buildCut = extractFunction(videoHypeSource, 'function buildCut(c, i)');
+vm.runInNewContext(`${buildCut}\nthis.buildCut = buildCut;`, videoContext);
+try { videoContext.buildCut({ bg: 0, dark: false, noLines: false, type: 'empty', emoji: [] }, 0); } catch (error) { clearFailures.push(`promo cut: ${error.message}`); }
+const permissiveContent = trustedTypesContainer(false);
+videoElements.content = permissiveContent;
+try { videoContext.buildCut({ bg: 0, dark: false, noLines: false, type: 'empty', emoji: [] }, 0); } catch (error) { clearFailures.push(`promo emoji: ${error.message}`); }
+
+assert.deepEqual(clearFailures, [], 'DOM clear paths should work when Trusted Types rejects innerHTML assignments');
+assert.equal(noticeMsg.childCount, 0, 'v1 model notices should clear before availability checks');
+assert.equal(content.childCount, 0, 'promo cut content should clear before rendering');
+assert.equal(permissiveContent.childCount, 0, 'promo cut content should be empty before rendering');
+assert.equal(emoji.childCount, 0, 'promo emoji should clear before rendering');
+
+console.log('Modern JavaScript URL, UTF-8, sorting, cloning, timeout, and DOM clear checks passed.');

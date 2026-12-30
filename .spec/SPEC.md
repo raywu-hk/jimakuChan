@@ -190,3 +190,21 @@
 - 変更後に `legacy-scan . --json` が適用可能な検出を 0 件と報告し，誤検出が残る場合は各根拠を報告する．
 - 対象テスト，既存関連テスト，変更した JavaScript の構文検査，`git diff --check` を実行する．実行時の性能プロファイルを行わない場合，性能改善を測定済みとは主張しない．
 - `.spec/TODO.md` のタスク分解についてユーザー承認を得てから実装し，既存の未コミット変更を保持する．
+
+## 今回の作業仕様：統合後の JavaScript 検出項目（2026-12-30）
+
+### 目的
+- リポジトリ統合後に再検出された JavaScript のレガシーパターン 4 件を，現行の観測可能な動作を保って標準 API に置き換える．
+
+### 対象と要件
+- ルートで実行した Modern Web Guidance `legacy-scan` の 63 ファイル中 4 件を対象とする．内訳は `index.html` の空 `innerHTML` clear 1 件，`v2/tools/promo_video/video_hype.html` の clear 2 件，`v2/tools/promo_video/test_live_trans.mjs` の plain-data deep clone 1 件である．
+- `index.html` の通知欄と `video_hype.html` のカット内容／絵文字欄を `replaceChildren()` でクリアする．既存の clear タイミング，後続の描画順，表示内容を変えない．
+- `test_live_trans.mjs` の `engine.shown` snapshot は plain data であることを確認し，`JSON.parse(JSON.stringify(...))` を `structuredClone()` に置き換える．テストが観測する値と snapshot の独立性を維持する．
+- `test_tools/test_modern_js.mjs` に回帰検査を加える．DOM テスト要素は Trusted Types のため `innerHTML` clear を拒否し，`replaceChildren()` を許可するようにして，通知欄および両 promo 欄の clear 動作を検証する．
+- 新しい依存や無関係な最適化を追加しない．性能ガイドに沿い，プロファイルで実測しない限り実行時の速度向上を主張しない．`legacy-scan` はガイド全体の一部の決定的ルールのみを検査する．
+
+### 検証・完了条件
+- 回帰検査を追加し，現行の `innerHTML` clear が Trusted Types 制約下で失敗することを確認してから API 置換を行う．置換後は通知欄と両 promo 欄がクリアされることを確認する．
+- `test_modern_js.mjs` と `test_live_trans.mjs` を実行し，clone の変更後も逐次翻訳の観測結果が維持されることを確認する．変更した JavaScript の構文検査と `git diff --check` も実行する．
+- リポジトリルートの `legacy-scan . --json` が適用可能な検出 0 件を報告することを確認する．残る項目があればコード文脈で根拠を記録する．
+- `.spec/TODO.md` の分解についてユーザー承認を得てから実装する．

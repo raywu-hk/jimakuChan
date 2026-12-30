@@ -960,7 +960,7 @@ function checkOnDeviceAvailability() {
     if (!statusEl) return;
     var isCloud = getRecognitionModel() === 'cloud';
     var noticeMsg = document.getElementById('onDeviceNoticeMsg');
-    if (noticeMsg) noticeMsg.innerHTML = '';
+    if (noticeMsg) noticeMsg.replaceChildren();
     updateOnDeviceNoticeVisibility();
 
     statusEl.textContent = isCloud ? '' : i18n.t('recogModelStatusChecking');

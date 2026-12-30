@@ -189,3 +189,10 @@
 - [x] `git diff --check` と変更差分を確認し，実測のない性能改善を主張しない
 - [x] 2026-10-14 神託 PV（build_divine.mjs・Suno BGM「字幕ちゃん 神託」3:05 を 9.5 秒目から）＋X 文案 → .output/2026-10-14_神託PVとX文案.html → 声を Gemini Gacrux に・効果音を西洋風に作り直し → [x] 先生が X に投稿済（2026-10-14）
 - [ ] PV ツール一式のコミット可否（未確認）
+
+## 今回の作業：統合後の JavaScript 検出項目（2026-12-30）
+- [x] `test_tools/test_modern_js.mjs` に通知欄と promo 欄の clear 回帰検査を追加し，Trusted Types 制約下で修正前に失敗することを確認する
+- [x] `index.html` と `video_hype.html` の空 `innerHTML` clear 3 件を `replaceChildren()` に置き換え，表示・描画順を維持する
+- [x] `test_live_trans.mjs` の plain-data snapshot を `structuredClone()` に置き換える
+- [x] `test_modern_js.mjs`，`test_live_trans.mjs`，変更した JavaScript の構文検査，`git diff --check` を実行する
+- [x] ルートで `legacy-scan . --json` を再実行し，適用可能な検出 0 件を確認する（実測のない性能改善は主張しない）

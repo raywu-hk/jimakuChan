@@ -59,3 +59,9 @@
 - Modern Web Guidance のスキャンで検出した 33 件をコード文脈で確認し，適用可能な全件を修正する
 - URL，UTF-8，Promise，配列，DOM の既存動作を維持する
 - 根拠のない性能変更は行わず，静的スキャンで見つからない実行時性能は未測定と明記する
+
+## 今回の作業：統合後の JavaScript 検出項目（2026-12-30）
+- リポジトリルートで Modern Web Guidance を再スキャンし，統合後の適用可能な検出項目を確認する
+- `index.html` と `video_hype.html` の DOM clear 3 件，逐次翻訳テストの deep clone 1 件を修正する
+- DOM clear の Trusted Types 制約を含む回帰検査を追加し，既存の逐次翻訳テストで snapshot 動作を確認する
+- 対象テストとルート全体の再スキャンを実行し，実測のない性能改善を主張しない

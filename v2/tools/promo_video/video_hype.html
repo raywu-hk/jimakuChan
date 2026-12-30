@@ -68,7 +68,7 @@ function buildCut(c, i) {
   $('rays').style.background = c.dark ? 'repeating-conic-gradient(rgba(255,40,80,.16) 0 5deg, transparent 5deg 10deg)' : `repeating-conic-gradient(rgba(255,255,255,.26) 0 7deg, transparent 7deg 14deg)`;
   $('speed').style.background = 'repeating-conic-gradient(from 0deg, #fff 0 .5deg, transparent .5deg 3.1deg)';
   $('speed').style.opacity = c.noLines ? 0 : (c.dark ? .22 : .32);
-  const root = $('content'); root.innerHTML = ''; cutEls = { lines: [] };
+  const root = $('content'); root.replaceChildren(); cutEls = { lines: [] };
   if (c.type === 'text' || c.type === 'end') {
     const n = c.lines.length;
     const sizes = c.lines.map(l => l.size || fitSize(l.t, c.type === 'end' ? 120 : (n === 1 ? 250 : 190)));
@@ -98,7 +98,7 @@ function buildCut(c, i) {
       cp.dataset.t = c.cap; cp.innerHTML = `<span>${c.cap}</span>`; root.appendChild(cp); cutEls.cap = { el: cp, size: sz };
     }
   }
-  const emo = $('emo'); emo.innerHTML = ''; cutEls.emo = [];
+  const emo = $('emo'); emo.replaceChildren(); cutEls.emo = [];
   (c.emoji || []).forEach((e, k) => {
     const d = document.createElement('div'); d.className = 'emo'; d.textContent = e;
     const side = k % 2 ? 1 : 0, sz = 90 + hash(i * 7 + k) * 70;

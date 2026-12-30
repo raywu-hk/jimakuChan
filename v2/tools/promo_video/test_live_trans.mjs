@@ -37,7 +37,7 @@ await p.evaluate(() => {
 const start = async () => { await p.evaluate(() => { const s = document.getElementById('btnStart'); if (!s.hidden) s.click(); }); await p.waitForTimeout(700); };
 const setNum = (bind, v) => p.evaluate(([bind, v]) => { const el = document.querySelector('[data-bind="' + bind + '"]'); el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }, [bind, v]);
 const setLive = on => p.evaluate(on => { const el = document.querySelector('[data-bind="transLive"]'); if (el.checked !== on) el.click(); }, on);
-const shown = () => p.evaluate(() => JSON.parse(JSON.stringify(window.jimakuApp.engine.shown)));
+const shown = () => p.evaluate(() => structuredClone(window.jimakuApp.engine.shown));
 const reset = () => p.evaluate(() => { window.__tl.calls.length = 0; window.__tl.maxConc = 0; });
 // 喋っている間，翻訳行の途中結果を 50ms ごとに記録する
 const waitHold = async () => { const w = await p.evaluate(() => window.jimakuApp.live.holdUntil - Date.now()); if (w > 0) await p.waitForTimeout(w + 50); };
