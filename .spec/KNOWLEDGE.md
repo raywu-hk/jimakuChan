@@ -110,3 +110,8 @@
 - Google Fonts の表示名は `Noto Sans Hong Kong`，CSS family は `Noto Sans HK`．`wght@100..900` は Chrome 向け CSS で variable range と `font-display: swap` を返す．
 - `DEFAULTS.lines[0]` だけを変える既定値更新でも，既存保存データの `lines[0].font` 欠落は旧実効値として扱う．preset ID を builtin 補完前に保存し，load と import の revision migration で明示値を維持しつつ，欠落値には旧 `M PLUS Rounded 1c` を入れる．
 - Overlay では Noto が認識行に選ばれた場合のみ `font-size-adjust: from-font` を適用し，別フォント選択時にクリアする．設定ページと overlay の両方で Google Fonts stylesheet を読む．
+
+## 2026-12-30 Twitch Stream タイミング
+- `shortPause` の意味は backend ごとに異なる．Web Speech は指定した pause 後に stop/finalize し，TinyASR は高信頼 EOU を即時確定して正の pause を EOU 不在時だけ使う．
+- `timer` は確定した source caption と translation caption それぞれに適用する．Chrome live translation の `transLiveInterval` は途中翻訳開始の最短間隔で，1000 ms は UI 上の通常値，GAS は 2000 ms 以上の別制限がある．
+- 新規 v2 store は初期 `current` だけで新 preset を選ぶ．既存 store には不足 builtin を足しても `current` と保存設定は変えず，既存 selection の Reset もその preset を維持する．

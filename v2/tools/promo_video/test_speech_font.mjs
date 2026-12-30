@@ -55,7 +55,14 @@ try {
     return line?.style.getPropertyValue('--font').includes('M PLUS Rounded 1c') && line.style.fontSizeAdjust === '';
   });
   await fontSelect.selectOption('Noto Sans HK');
-  await overlay.waitForFunction(() => document.querySelector('#line0')?.style.fontSizeAdjust === 'from-font');
+  await page.waitForTimeout(250);
+  const restoredFont = await Promise.all([
+    page.evaluate(() => ({ selected: document.querySelector('#styleRows select[data-font="0"]').value, setting: window.jimakuApp.S.lines[0].font })),
+    overlay.evaluate(() => ({ adjust: document.querySelector('#line0')?.style.fontSizeAdjust, font: document.querySelector('#line0')?.style.getPropertyValue('--font') })),
+  ]);
+  assert.equal(restoredFont[0].selected, 'Noto Sans HK', 'the recognition selector should restore Noto Sans HK');
+  assert.equal(restoredFont[0].setting, 'Noto Sans HK', 'the application setting should restore Noto Sans HK');
+  assert.equal(restoredFont[1].adjust, 'from-font', `the preview should restore font-size-adjust: ${JSON.stringify(restoredFont[1])}`);
   assert.deepEqual(pageErrors, [], 'font selection should not cause page errors');
   console.log('Noto Sans Hong Kong default, migration-facing UI, overlay fallback, and font-size adjustment passed.');
 } finally {

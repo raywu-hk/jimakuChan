@@ -21,6 +21,9 @@ await p.evaluate(() => {
 let fails = 0;
 const check = (name, ok, info = '') => { console.log((ok ? 'PASS ' : 'FAIL ') + name + (info ? '  ' + info : '')); if (!ok) fails++; };
 
+const twitchDefault = await p.evaluate(() => ({ current: window.jimakuApp.store.currentId, shortPause: window.jimakuApp.S.shortPause, timer: window.jimakuApp.S.timer, transLive: window.jimakuApp.S.transLive, interval: window.jimakuApp.S.transLiveInterval }));
+check('Twitch default: selected with 1000/5000/1000 ms and live translation', twitchDefault.current === 'twitch_stream' && twitchDefault.shortPause === 1000 && twitchDefault.timer === 5000 && twitchDefault.transLive === true && twitchDefault.interval === 1000, JSON.stringify(twitchDefault));
+
 // Chrome 内蔵翻訳のモック：80ms かかる・同時実行数と呼び出しを記録
 await p.evaluate(() => {
   const log = window.__tl = { calls: [], running: {}, maxConc: 0, fail: false, delay: 80 };
@@ -219,6 +222,17 @@ check('0 既定：逐次翻訳はオン', await p.evaluate(() => window.jimakuAp
   await setNum('transLiveInterval', 500);
 }
 
+// 6d. Twitch Stream の更新間隔 1000ms：翻訳開始が 1 秒より速くならない
+{
+  await setNum('transLiveInterval', 1000); await setLive(true); await start(); await reset();
+  await sayAndWatch(TEXT, 5);
+  await p.waitForTimeout(300);
+  const calls = await p.evaluate(() => window.__tl.calls.filter(c => c.isLive && c.d === 'en'));
+  const gaps = calls.slice(1).map((c, i) => c.at - calls[i].at);
+  check('6d Twitch 1000ms：途中翻訳の開始間隔 ≥ 1 秒', calls.length >= 2 && gaps.every(g => g >= 990), 'n=' + calls.length + ' gaps=' + gaps.join(','));
+  await setNum('transLiveInterval', 500);
+}
+
 // 7. オフに戻す：途中の訳は出ない
 {
   await setLive(false); await start(); await reset();
@@ -246,6 +260,31 @@ check('0 既定：逐次翻訳はオン', await p.evaluate(() => window.jimakuAp
   check('8 最低表示：時間が過ぎたら途中の訳に切り替わる', !!first && first.at >= hold - 100 && first.at <= hold + 700 && after.some(x => x.i1), 'first=' + (first && first.at) + ' hold=' + hold);
   check('8 最低表示：次の確定訳は待たずに出る', s[1].text === TR('en', NEXT) && !s[1].interim, JSON.stringify(s[1]).slice(0, 60));
   await p.evaluate(t => { window.__tl.full = t; }, TEXT);
+}
+
+// 9. Twitch Stream の 5000ms：最終的な認識字幕と翻訳字幕の両方を消す
+{
+  const text = 'Twitch timing caption';
+  const translation = TR('en', text);
+  await setLive(false); await setNum('transLiveInterval', 1000); await start(); await reset();
+  await p.evaluate(t => { window.__tl.full = t; }, text);
+  await p.evaluate(t => window.__fakeSR.say(t, { cps: 30 }), text);
+  await p.waitForFunction(({ text, translation }) => {
+    const shown = window.jimakuApp.engine.shown;
+    return shown[0].text === text && shown[1].text === translation;
+  }, { text, translation });
+  const timer = await p.evaluate(() => window.jimakuApp.S.timer);
+  check('9 消去：現在の timer は 5000ms', timer === 5000, 'timer=' + timer);
+  const overlay = p.frames().find(frame => frame.url().includes('overlay.html'));
+  const rendered = () => overlay.evaluate(() => [document.querySelector('#line0').textContent.trim(), document.querySelector('#line1').textContent.trim()]);
+  let lines = await rendered();
+  check('9 消去：認識字幕と翻訳字幕が overlay に表示される', lines[0] === text && lines[1] === translation, JSON.stringify(lines));
+  await p.waitForTimeout(4200);
+  lines = await rendered();
+  check('9 消去：両方の字幕が 5 秒前には残る', lines[0] === text && lines[1] === translation, JSON.stringify(lines));
+  await p.waitForTimeout(1200);
+  lines = await rendered();
+  check('9 消去：両方の字幕が 5 秒後に消える', lines[0] === '' && lines[1] === '', JSON.stringify(lines));
 }
 
 check('ページエラーなし', errs.length === 0, errs.join(' | '));

@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  const VERSION = '2026.12.30 12:56';   // 更新時に日付＋時刻（JST）を書き換える
+  const VERSION = '2026.12.30 13:37';   // 更新時に日付＋時刻（JST）を書き換える
   const KEY = 'jimakuChan_v2_presets';
   const KEY_UI = 'jimakuChan_v2_ui';
 
@@ -37,7 +37,7 @@
     obs: { url: 'ws://localhost:4455', password: '', auto: false, textSources: ['', '', '', ''] },
   };
 
-  // 組み込みプリセット（v1 の 8 種を v2 スキーマで再定義）
+  // 組み込みプリセット（v1 の 8 種を v2 スキーマで再定義し，v2 専用プリセットを追加）
   const BUILTIN = {
     default:  { name: '📋 標準', settings: {} },
     gaming:   { name: '🎮 ゲーム配信用', settings: { theme: 'outline', anim: 'pop', timer: 5000, shortPause: 1000,
@@ -54,11 +54,14 @@
                 lines: [line({ font: 'Zen Kaku Gothic New', size: 27, weight: 700, color: '#e2e8f0', strokeColor: '#1a202c', strokeWidth: 3 }), line({ font: 'Zen Kaku Gothic New', size: 23, weight: 700, color: '#81e6d9', strokeColor: '#1a202c', strokeWidth: 3 }), line(), line()] } },
     rainbow:  { name: '🌈 レインボー', settings: { theme: 'glow', anim: 'pop', timer: 5500,
                 lines: [line({ font: 'Dela Gothic One', size: 29, weight: 800, strokeColor: '#ff0080' }), line({ font: 'Dela Gothic One', size: 25, weight: 800, color: '#00ff80', strokeColor: '#ff8000', strokeWidth: 5 }), line({ size: 25, weight: 800, color: '#8080ff', strokeColor: '#ff0080', strokeWidth: 5 }), line()] } },
+    twitch_stream: { name: '🎥 Twitch配信用', settings: { shortPause: 1000, timer: 5000, transLive: true, transLiveInterval: 1000, transLiveGas: false,
+                theme: 'box', anim: 'fade', textAlign: 'left', vAlign: 'bottom', boxColor: 'rgba(39, 24, 52, 0.88)', boxRadius: 12,
+                lines: [line({ font: 'Noto Sans HK', size: 28, weight: 700, color: '#ffffff', strokeColor: '#271834', strokeWidth: 0 }), line({ font: 'M PLUS Rounded 1c', size: 23, weight: 600, color: '#d8b4fe', strokeColor: '#271834', strokeWidth: 0 }), line(), line()] } },
     custom1:  { name: '🔧 カスタム１', settings: {} },
     custom2:  { name: '🔧 カスタム２', settings: {} },
     custom3:  { name: '🔧 カスタム３', settings: {} },
   };
-  const BUILTIN_EN = { default: '📋 Standard', gaming: '🎮 Gaming', meeting: '💼 Meeting', language_learning: '📚 Language learning', accessibility: '♿ Accessibility', cute_streaming: '🌸 Cute stream', dark_theme: '🌙 Dark', rainbow: '🌈 Rainbow', custom1: '🔧 Custom 1', custom2: '🔧 Custom 2', custom3: '🔧 Custom 3' };
+  const BUILTIN_EN = { default: '📋 Standard', gaming: '🎮 Gaming', meeting: '💼 Meeting', language_learning: '📚 Language learning', accessibility: '♿ Accessibility', cute_streaming: '🌸 Cute stream', dark_theme: '🌙 Dark', rainbow: '🌈 Rainbow', twitch_stream: '🎥 Twitch stream', custom1: '🔧 Custom 1', custom2: '🔧 Custom 2', custom3: '🔧 Custom 3' };
 
   const clone = o => structuredClone(o);
   function deepMerge(base, over) {
@@ -157,7 +160,7 @@
       let d = null;
       try { d = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
       if (!d || !d.presets) {
-        d = { presets: {}, current: 'default' };
+        d = { presets: {}, current: 'twitch_stream' };
         // 旧版からの移行
         const v1 = this.readV1();
         if (v1) {

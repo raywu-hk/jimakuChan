@@ -221,3 +221,9 @@
 - [x] 新規／リセット既定の `lines[0]` だけを Noto Sans HK にし，翻訳行と他の組み込みプリセットを変えず，既存データの暗黙の M PLUS 値を defaults revision 移行で保持する
 - [x] ブラウザーで認識行の選択肢，字幕 overlay の font-family と `font-size-adjust`，別フォント選択時の解除，両 stylesheet 参照と fallback を検証する
 - [x] TinyASR／既定値テスト，ブラウザー回帰テスト，変更した JavaScript の構文検査，`git diff --check` を実行し，再利用可能な知見を `.spec/KNOWLEDGE.md` に記録する
+
+## 今回の作業：Twitch Stream プリセット（2026-12-30）
+- [x] Blocking first steps：新規選択，1000／5000／1000 ms，逐次翻訳オン，Gaming の現状，既存 v2／v1 profile 保持を検査する回帰テストを追加し，実装前に失敗を確認する
+- [x] Independent workstreams：n/a．プリセット定義と初期選択，タイミング設定は同じ保存データ契約なので，別々の書き込み作業に分けない
+- [x] Shared mutable state：Twitch Stream の配信向け見た目とタイミングを追加し，新規空ストアだけ選択する．既存 `current`／設定，Gaming，選択中プリセットを維持するリセット動作を確認する
+- [x] Smallest safe decomposition：Web Speech の 1000 ms 区切り，Chrome 逐次翻訳の 1000 ms cadence，TinyASR の即時 EOU／予備待機，字幕・翻訳の 5000 ms 消去をテストし，preview，README，対象検査を実行する

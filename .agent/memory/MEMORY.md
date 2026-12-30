@@ -8,6 +8,7 @@
 ## 学習した知識・教訓
 - テスト前にコミットしない／サーバー起動はユーザーが行う（CLAUDE.md）
 - 句読点は「，．」（西村ルール）．UI 文言も同様
+- Twitch Stream の推奨初期値は `shortPause: 1000` ms，`timer: 5000` ms，Chrome `transLiveInterval: 1000` ms．TinyASR EOU は即時確定し，shortPause は fallback のみ．新規 store だけ preset を既定選択し，既存 selection／設定を保つ．
 - 西村ポリシー：導入簡単・機能を絞る・軽量・縁取りは外側にだけ伸びて改行がずれない
 - 伏字：ラテン系は単語境界，CJK は部分一致＋GoodList．goodBadWordlist は同階層の別リポジトリ（2026-08-16 push 済）
 - 外部 AI 監査：`codex exec --skip-git-repo-check -s read-only -m gpt-5.6-sol < prompt.txt`（30 分程度かかる）

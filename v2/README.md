@@ -58,6 +58,14 @@ Chrome(index.html)  ── 音声認識 ──▶ 語句置換 → 伏字 → �
 - TinyASR は連続ストリームを保つ．高信頼 EOU ごとに字幕を確定し，次の発話は新しい字幕として始める．Session UI は Continuous を示し，文ごとの再起動は無効にする．保存済みモードは TinyASR への切替だけでは変更しない．
 - HTTPS または localhost と，WebAssembly／Worker／Cache Storage／`DecompressionStream` に対応するブラウザーが必要．`file://` では TinyASR を使えない．
 - TinyASR のコード／モデルの出所とライセンスは [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) を参照．
+
+## Twitch Stream プリセット
+新規プロファイルでは Twitch Stream が選択される．Gaming プリセットと保存済みプロファイルは変更しない．見た目は暗い紫色のボックス，左寄せ，下寄せの lower-third で，ゲーム HUD と重なる場合は設定で位置を調整する．
+- **Sentence break (`shortPause`) は 1000 ms**．Web Speech は途中結果が 1 秒変わらないときに文を区切る．TinyASR は高信頼 EOU（`p > 0.5`）で即時確定し，この値は EOU がない場合の予備待機だけに使う．
+- **Clear after (`timer`) は 5000 ms**．確定した認識字幕と翻訳字幕をそれぞれ約 5 秒表示してから消す．長い訳文には短いことがあるため，利用者が調整できる．DCMP の放送字幕ガイドは約 1.33〜6 秒を示すが，これはゲーム overlay 専用の基準ではない（[DCMP Captioning Key](https://dcmp.org/learn/597-captioning-key---text)）．
+- **Live translation はオン，更新間隔は 1000 ms**．Chrome 内蔵翻訳は発話中の途中結果を約 1 秒ごとに更新する．UI では 500 ms を頻繁，1000 ms を普通，2000 ms をゆっくりと案内する．GAS の逐次翻訳は回数制限のため既定オフのままにする．
+- 1000 ms の pause は対話システムで使われる 0.5〜1 秒の baseline の上端で，文中の pause による早すぎる区切りを抑える側の初期値である（[SRI end-of-utterance study](https://www.sri.com/wp-content/uploads/2021/12/is_the_speaker_done_yet.pdf)）．Twitch 固有の普遍的な最適値ではない．実際の話速，言語，配信画面に合わせて値を調整する．
+
 ## 入力の音声処理・声量反応・ミュート（すべて既定オフ）
 `SpeechRecognition.start(audioTrack)` に対応した Chrome だけで有効（未対応なら自動で無効表示）．設定は「基本」タブのマイク欄．
 - **入力の調整**（折りたたみ）：音量（-12〜+24 dB）／ノイズゲート（しきい値 -70〜-30 dBFS，閉じるときは約 200ms でなめらかに）／**2 つ目の入力**（コラボ相手・ゲームの音声を混ぜる＋音量 0〜200%）．端末依存なので UI ストレージ（`jimakuChan_v2_ui`）に保存し，プリセットには入れない
@@ -102,6 +110,7 @@ Chrome(index.html)  ── 音声認識 ──▶ 語句置換 → 伏字 → �
 ## 更新履歴（2026-10 以降の主なもの）
 | 日付 | 内容 |
 |---|---|
+| 2026-12-30 | Twitch Stream プリセットを追加．新規既定，1000／5000／1000 ms の区切り・保持・逐次翻訳，紫系 lower-third |
 | 2026-11-28 | 逐次翻訳：確定訳の最低表示時間（1〜3 秒）／途中の訳の末尾 2 語を出さない／Google 翻訳 (GAS) では既定オフ・オンにするときに回数制限の注意・更新は 2 秒に 1 回まで |
 | 2026-11-27 | 逐次翻訳（話している途中から翻訳を出す）を追加・更新間隔つき．既定をオンにし，既存の利用者も一度だけオンにそろえた |
 | 2026-10-14 | 音声入力に「Chrome のタブの音声」を追加，欄名を「音声入力」に．従来版（v1）の伏字を v2 と同じ単語境界方式に |

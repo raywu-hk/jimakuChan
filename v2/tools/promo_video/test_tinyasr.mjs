@@ -77,17 +77,51 @@ function makePresetStore(values = {}) {
 }
 
 const freshPresets = makePresetStore();
-const freshSettings = freshPresets.store.get('default');
+const freshSettings = freshPresets.store.get(freshPresets.store.currentId);
+assert.equal(freshPresets.store.currentId, 'twitch_stream', 'fresh profiles should select the Twitch Stream preset');
 assert.deepEqual([freshSettings.recog, freshSettings.recogModel, freshSettings.autoStart], ['yue-Hant-HK', 'local', false], 'fresh profiles should default to local Cantonese without auto-start');
+assert.deepEqual([freshSettings.shortPause, freshSettings.timer, freshSettings.transLive, freshSettings.transLiveInterval], [1000, 5000, true, 1000], 'Twitch Stream should use the approved speech, display, and live-translation timings');
+assert.deepEqual([freshSettings.theme, freshSettings.anim, freshSettings.textAlign, freshSettings.vAlign], ['box', 'fade', 'left', 'bottom'], 'Twitch Stream should use a lower-third layout');
+assert.match(freshSettings.boxColor, /rgba\(\d+,\s*\d+,\s*\d+,\s*0\.88\)/, 'Twitch Stream should use a translucent dark panel');
 assert.equal(freshSettings.lines[0].font, 'Noto Sans HK', 'fresh profiles should default the recognition line to Noto Sans HK');
 assert.deepEqual(freshSettings.lines.slice(1).map(line => line.font), ['M PLUS Rounded 1c', 'M PLUS Rounded 1c', 'M PLUS Rounded 1c'], 'fresh profiles should keep translation line fonts unchanged');
 assert.equal(freshPresets.store.get('gaming').lines[0].font, 'M PLUS Rounded 1c', 'built-in preset fonts should stay unchanged');
+assert.deepEqual([freshPresets.store.get('gaming').theme, freshPresets.store.get('gaming').anim, freshPresets.store.get('gaming').timer, freshPresets.store.get('gaming').shortPause], ['outline', 'pop', 5000, 1000], 'the Gaming preset should stay unchanged');
 assert.equal(freshPresets.store.get('meeting').lines[0].font, 'Noto Sans JP', 'preset-specific recognition fonts should stay unchanged');
+assert.equal(freshPresets.store.list('en').find(preset => preset.id === 'twitch_stream').name, '🎥 Twitch stream', 'the preset should have an English name');
+assert.equal(freshPresets.store.list('ja').find(preset => preset.id === 'twitch_stream').name, '🎥 Twitch配信用', 'the preset should have a Japanese name');
 assert.equal(TinyAsrRecognizer.usesTinyAsr({ lang: freshSettings.recog, processLocally: freshSettings.recogModel === 'local' }), true, 'fresh default settings should select TinyASR');
 freshPresets.store.update({ recog: 'en-US', recogModel: 'cloud', autoStart: true });
 const resetSettings = freshPresets.store.reset();
+assert.equal(freshPresets.store.currentId, 'twitch_stream', 'reset should keep the selected Twitch Stream preset');
 assert.deepEqual([resetSettings.recog, resetSettings.recogModel, resetSettings.autoStart], ['yue-Hant-HK', 'local', false], 'reset profiles should use the TinyASR default');
 assert.equal(resetSettings.lines[0].font, 'Noto Sans HK', 'reset profiles should restore the recognition font default');
+
+const savedTwitchPredecessor = {
+  presets: {
+    gaming: { name: 'Gaming', settings: { shortPause: 875, timer: 4321, transLiveInterval: 2000, marker: 'keep' }, builtin: true, lastModified: null },
+    custom1: { name: 'Saved profile', settings: { shortPause: 625, timer: 8765, transLive: false }, builtin: false, lastModified: null },
+  },
+  current: 'gaming',
+  defaultsRev: 5,
+};
+const savedV2 = makePresetStore({ jimakuChan_v2_presets: JSON.stringify(savedTwitchPredecessor) });
+assert.equal(savedV2.store.currentId, 'gaming', 'existing v2 profiles should keep the selected preset');
+assert.equal(JSON.stringify(savedV2.store.data.presets.gaming.settings), JSON.stringify(savedTwitchPredecessor.presets.gaming.settings), 'adding Twitch Stream should not rewrite saved Gaming settings');
+assert.equal(JSON.stringify(savedV2.store.data.presets.custom1.settings), JSON.stringify(savedTwitchPredecessor.presets.custom1.settings), 'adding Twitch Stream should not rewrite saved custom settings');
+assert.ok(savedV2.store.data.presets.twitch_stream, 'existing stores should receive the new built-in preset');
+const savedV2Reloaded = makePresetStore({ jimakuChan_v2_presets: savedV2.localStorage.getItem('jimakuChan_v2_presets') });
+assert.equal(savedV2Reloaded.store.currentId, 'gaming', 'reloading existing v2 data should not change the selected preset');
+assert.equal(JSON.stringify(savedV2Reloaded.store.data.presets.gaming.settings), JSON.stringify(savedTwitchPredecessor.presets.gaming.settings), 'reloading should preserve saved Gaming settings');
+const resetGaming = savedV2Reloaded.store.reset();
+assert.equal(savedV2Reloaded.store.currentId, 'gaming', 'reset should keep an existing Gaming selection');
+assert.deepEqual([resetGaming.theme, resetGaming.anim, resetGaming.shortPause, resetGaming.timer], ['outline', 'pop', 1000, 5000], 'reset should restore the selected Gaming preset without selecting Twitch Stream');
+const v1Store = makePresetStore({
+  jimakuChan_presets: JSON.stringify({ custom1: { name: 'Legacy stream', settings: { recog: 'en-US', short_pause: '625', timer: '4321' } } }),
+  selectedPreset: 'custom1',
+});
+assert.equal(v1Store.store.currentId, 'custom1', 'v1 migration should preserve its selected preset');
+assert.deepEqual([v1Store.store.get('custom1').shortPause, v1Store.store.get('custom1').timer], [625, 4321], 'v1 migration should preserve its explicit timing values');
 
 const oldPresetData = {
   presets: {
@@ -323,24 +357,24 @@ assert.deepEqual(boundaryEvents, [
   ['interim', '第二句'], ['final', '第二句'],
 ], 'each EOU should finalize one subtitle, and the next speech should start independently');
 
-const fallbackRecognizer = new TinyAsrRecognizer({ shortPause: 100 });
+const fallbackRecognizer = new TinyAsrRecognizer({ shortPause: freshSettings.shortPause });
 const fallbackFinals = [];
 fallbackRecognizer.addEventListener('final', event => fallbackFinals.push({ ...event.detail }));
 fallbackRecognizer._handleEvents([{ type: 'partial', open: [{ text: '第一' }], tail: [] }]);
 advanceTime(60);
 fallbackRecognizer._handleEvents([{ type: 'partial', open: [{ text: '第二' }], tail: [] }]);
-advanceTime(99);
+advanceTime(999);
 assert.equal(fallbackFinals.length, 0, 'a changed transcript should restart the fallback pause timer');
 advanceTime(1);
 assert.deepEqual(fallbackFinals, [{ text: '第二', soft: true, reason: 'shortPause' }], 'a positive shortPause should finalize when EOU is absent');
 
-const immediateEou = new TinyAsrRecognizer({ shortPause: 100 });
+const immediateEou = new TinyAsrRecognizer({ shortPause: freshSettings.shortPause });
 const immediateFinals = [];
 immediateEou.addEventListener('final', event => immediateFinals.push({ ...event.detail }));
 immediateEou._handleEvents([{ type: 'partial', open: [{ text: '確認' }], tail: [] }]);
 advanceTime(50);
 immediateEou._handleEvents([{ type: 'eou', p: 0.51 }]);
-advanceTime(100);
+advanceTime(freshSettings.shortPause);
 assert.deepEqual(immediateFinals, [{ text: '確認' }], 'high-confidence EOU should finalize immediately and cancel the fallback');
 
 const zeroPause = new TinyAsrRecognizer({ shortPause: 0 });
