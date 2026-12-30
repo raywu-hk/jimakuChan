@@ -227,3 +227,8 @@
 - [x] Independent workstreams：n/a．プリセット定義と初期選択，タイミング設定は同じ保存データ契約なので，別々の書き込み作業に分けない
 - [x] Shared mutable state：Twitch Stream の配信向け見た目とタイミングを追加し，新規空ストアだけ選択する．既存 `current`／設定，Gaming，選択中プリセットを維持するリセット動作を確認する
 - [x] Smallest safe decomposition：Web Speech の 1000 ms 区切り，Chrome 逐次翻訳の 1000 ms cadence，TinyASR の即時 EOU／予備待機，字幕・翻訳の 5000 ms 消去をテストし，preview，README，対象検査を実行する
+
+## 今回の作業：Twitch Stream の中央寄せ（2026-12-30）
+- [x] プリセットと overlay の中央寄せを検査する回帰テストを調整し，現行の左寄せ値で失敗することを確認する
+- [x] Twitch Stream の横配置だけを中央寄せにし，README を更新する．下寄せと他プリセットは維持する
+- [x] プリセット／ブラウザーテスト，変更した JavaScript の構文検査，`git diff --check` を実行する

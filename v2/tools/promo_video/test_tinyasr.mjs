@@ -81,7 +81,7 @@ const freshSettings = freshPresets.store.get(freshPresets.store.currentId);
 assert.equal(freshPresets.store.currentId, 'twitch_stream', 'fresh profiles should select the Twitch Stream preset');
 assert.deepEqual([freshSettings.recog, freshSettings.recogModel, freshSettings.autoStart], ['yue-Hant-HK', 'local', false], 'fresh profiles should default to local Cantonese without auto-start');
 assert.deepEqual([freshSettings.shortPause, freshSettings.timer, freshSettings.transLive, freshSettings.transLiveInterval], [1000, 5000, true, 1000], 'Twitch Stream should use the approved speech, display, and live-translation timings');
-assert.deepEqual([freshSettings.theme, freshSettings.anim, freshSettings.textAlign, freshSettings.vAlign], ['box', 'fade', 'left', 'bottom'], 'Twitch Stream should use a lower-third layout');
+assert.deepEqual([freshSettings.theme, freshSettings.anim, freshSettings.textAlign, freshSettings.vAlign], ['box', 'fade', 'center', 'bottom'], 'Twitch Stream should use a centered lower-third layout');
 assert.match(freshSettings.boxColor, /rgba\(\d+,\s*\d+,\s*\d+,\s*0\.88\)/, 'Twitch Stream should use a translucent dark panel');
 assert.equal(freshSettings.lines[0].font, 'Noto Sans HK', 'fresh profiles should default the recognition line to Noto Sans HK');
 assert.deepEqual(freshSettings.lines.slice(1).map(line => line.font), ['M PLUS Rounded 1c', 'M PLUS Rounded 1c', 'M PLUS Rounded 1c'], 'fresh profiles should keep translation line fonts unchanged');

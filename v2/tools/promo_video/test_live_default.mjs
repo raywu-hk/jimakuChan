@@ -24,9 +24,9 @@ const overlay = p.frames().find(frame => frame.url().includes('overlay.html'));
 await overlay.waitForFunction(() => document.querySelector('#stage')?.dataset.theme === 'box');
 const lowerThird = await overlay.evaluate(() => {
   const stage = document.querySelector('#stage');
-  return { theme: stage.dataset.theme, animation: stage.dataset.anim, align: stage.dataset.align, valign: stage.dataset.valign, box: stage.style.getPropertyValue('--box') };
+  return { theme: stage.dataset.theme, animation: stage.dataset.anim, align: stage.dataset.align, textAlign: getComputedStyle(stage).textAlign, valign: stage.dataset.valign, box: stage.style.getPropertyValue('--box') };
 });
-check('1 新規：overlay に Twitch lower-third を表示する', lowerThird.theme === 'box' && lowerThird.animation === 'fade' && lowerThird.align === 'left' && lowerThird.valign === 'bottom' && /rgba\(/.test(lowerThird.box), JSON.stringify(lowerThird));
+check('1 新規：overlay に Twitch centered lower-third を表示する', lowerThird.theme === 'box' && lowerThird.animation === 'fade' && lowerThird.align === 'center' && lowerThird.textAlign === 'center' && lowerThird.valign === 'bottom' && /rgba\(/.test(lowerThird.box), JSON.stringify(lowerThird));
 
 // 2. 既存利用者（rev2・色々設定済み・transLive:false が保存されている／キーが無いプリセットもある）
 await p.evaluate(() => {

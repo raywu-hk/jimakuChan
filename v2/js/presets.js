@@ -55,7 +55,7 @@
     rainbow:  { name: '🌈 レインボー', settings: { theme: 'glow', anim: 'pop', timer: 5500,
                 lines: [line({ font: 'Dela Gothic One', size: 29, weight: 800, strokeColor: '#ff0080' }), line({ font: 'Dela Gothic One', size: 25, weight: 800, color: '#00ff80', strokeColor: '#ff8000', strokeWidth: 5 }), line({ size: 25, weight: 800, color: '#8080ff', strokeColor: '#ff0080', strokeWidth: 5 }), line()] } },
     twitch_stream: { name: '🎥 Twitch配信用', settings: { shortPause: 1000, timer: 5000, transLive: true, transLiveInterval: 1000, transLiveGas: false,
-                theme: 'box', anim: 'fade', textAlign: 'left', vAlign: 'bottom', boxColor: 'rgba(39, 24, 52, 0.88)', boxRadius: 12,
+                theme: 'box', anim: 'fade', textAlign: 'center', vAlign: 'bottom', boxColor: 'rgba(39, 24, 52, 0.88)', boxRadius: 12,
                 lines: [line({ font: 'Noto Sans HK', size: 28, weight: 700, color: '#ffffff', strokeColor: '#271834', strokeWidth: 0 }), line({ font: 'M PLUS Rounded 1c', size: 23, weight: 600, color: '#d8b4fe', strokeColor: '#271834', strokeWidth: 0 }), line(), line()] } },
     custom1:  { name: '🔧 カスタム１', settings: {} },
     custom2:  { name: '🔧 カスタム２', settings: {} },

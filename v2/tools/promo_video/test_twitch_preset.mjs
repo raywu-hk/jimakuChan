@@ -24,6 +24,11 @@ assert.deepEqual(
   [1000, 5000, true, 1000],
   'Twitch Stream should apply its approved pause, caption, and live-translation timings',
 );
+assert.deepEqual(
+  [settings.textAlign, settings.vAlign],
+  ['center', 'bottom'],
+  'Twitch Stream should center subtitles while keeping them at the bottom',
+);
 
 let now = 0;
 let nextTimerId = 0;

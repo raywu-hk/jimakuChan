@@ -92,3 +92,8 @@
 - TinyASR の EOU 優先，Web Speech の pause fallback，逐次翻訳の更新間隔を区別して説明する
 - 新規空ストアだけ Twitch Stream を選択し，既存プロファイルと Gaming の値を保持する
 - OBS preview，三つのタイミング，既存プロファイル保持を動作テストする
+
+## 今回の作業：Twitch Stream の中央寄せ（2026-12-30）
+- Twitch Stream の字幕を左寄せから中央寄せに変更する
+- 下寄せ，テーマ，色，タイミング，他プリセットの配置は維持する
+- プリセット値とブラウザー上の overlay 配置を検証する

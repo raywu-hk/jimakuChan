@@ -60,7 +60,7 @@ Chrome(index.html)  ── 音声認識 ──▶ 語句置換 → 伏字 → �
 - TinyASR のコード／モデルの出所とライセンスは [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) を参照．
 
 ## Twitch Stream プリセット
-新規プロファイルでは Twitch Stream が選択される．Gaming プリセットと保存済みプロファイルは変更しない．見た目は暗い紫色のボックス，左寄せ，下寄せの lower-third で，ゲーム HUD と重なる場合は設定で位置を調整する．
+新規プロファイルでは Twitch Stream が選択される．Gaming プリセットと保存済みプロファイルは変更しない．見た目は暗い紫色のボックス，中央寄せ，下寄せの lower-third で，ゲーム HUD と重なる場合は設定で位置を調整する．
 - **Sentence break (`shortPause`) は 1000 ms**．Web Speech は途中結果が 1 秒変わらないときに文を区切る．TinyASR は高信頼 EOU（`p > 0.5`）で即時確定し，この値は EOU がない場合の予備待機だけに使う．
 - **Clear after (`timer`) は 5000 ms**．確定した認識字幕と翻訳字幕をそれぞれ約 5 秒表示してから消す．長い訳文には短いことがあるため，利用者が調整できる．DCMP の放送字幕ガイドは約 1.33〜6 秒を示すが，これはゲーム overlay 専用の基準ではない（[DCMP Captioning Key](https://dcmp.org/learn/597-captioning-key---text)）．
 - **Live translation はオン，更新間隔は 1000 ms**．Chrome 内蔵翻訳は発話中の途中結果を約 1 秒ごとに更新する．UI では 500 ms を頻繁，1000 ms を普通，2000 ms をゆっくりと案内する．GAS の逐次翻訳は回数制限のため既定オフのままにする．
