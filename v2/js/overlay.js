@@ -79,6 +79,7 @@
       if (cfg.strokeMode === 'sharp') { el.style.setProperty('--extra-shadow', extra || 'none'); el.style.setProperty('--stroke-shadow', 'none'); }
       else { const d = dilateShadows(px, l.strokeColor); el.style.setProperty('--stroke-shadow', [d, extra].filter(Boolean).join(',') || 'none'); el.style.setProperty('--extra-shadow', 'none'); }
       el.style.setProperty('--font', quoteFont(l.font));
+      el.style.fontSizeAdjust = i === 0 && l.font === 'Noto Sans HK' ? 'from-font' : '';
       el.style.setProperty('--size', l.size + 'pt');
       el.style.setProperty('--weight', l.weight);
       el.style.setProperty('--color', l.color);

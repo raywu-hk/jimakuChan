@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  const VERSION = '2026.11.28 19:58';   // 更新時に日付＋時刻（JST）を書き換える
+  const VERSION = '2026.12.30 12:56';   // 更新時に日付＋時刻（JST）を書き換える
   const KEY = 'jimakuChan_v2_presets';
   const KEY_UI = 'jimakuChan_v2_ui';
 
@@ -27,7 +27,7 @@
     transLiveGas: false,                        // GAS での逐次翻訳：回数制限があるので既定オフ．注意の確認を経てオンにした人だけ
     // 見た目
     theme: 'outline', anim: 'none', boxColor: 'rgba(0,0,0,0.55)', boxRadius: 12, strokeMode: 'round',
-    lines: [line(), line(), line(), line()],
+    lines: [line({ font: 'Noto Sans HK' }), line(), line(), line()],
     bgcolor: '#00ff00', bgTransparent: true, textAlign: 'center', vAlign: 'bottom', whiteSpace: 'normal',
     lineSpacing: [0, 0, 0], interimLeft: ' << ', interimRight: ' >>', interimOpacity: 100,
     loudReact: false, loudStrength: 'mid',   // 声の大きさで字幕が反応（既定オフ）
@@ -134,6 +134,18 @@
     }
     d.defaultsRev = 4;
   }
+  function migrateRecognitionFontDefault(d, presetIds) {
+    if (d.defaultsRev >= 5) return;
+    for (const id of presetIds) {
+      const preset = d.presets[id];
+      if (!preset || typeof preset !== 'object') continue;
+      if (!preset.settings || typeof preset.settings !== 'object' || Array.isArray(preset.settings)) preset.settings = {};
+      if (!Array.isArray(preset.settings.lines)) preset.settings.lines = [];
+      if (!preset.settings.lines[0] || typeof preset.settings.lines[0] !== 'object' || Array.isArray(preset.settings.lines[0])) preset.settings.lines[0] = {};
+      if (preset.settings.lines[0].font === undefined) preset.settings.lines[0].font = 'M PLUS Rounded 1c';
+    }
+    d.defaultsRev = 5;
+  }
 
   // ---- ストア -----------------------------------------------------------
   class PresetStore {
@@ -184,6 +196,7 @@
         d.defaultsRev = 3;
       }
       migrateRecognitionDefaults(d, presetIds);
+      migrateRecognitionFontDefault(d, presetIds);
       migrateRecogInData(d);
       this.data = d;
       this.save();
@@ -251,6 +264,7 @@
       for (const [id, b] of Object.entries(BUILTIN)) if (!this.data.presets[id]) this.data.presets[id] = { name: b.name, settings: clone(b.settings), builtin: true, lastModified: null };
       if (!this.data.presets[this.data.current]) this.data.current = 'default';
       migrateRecognitionDefaults(this.data, importedPresetIds);
+      migrateRecognitionFontDefault(this.data, importedPresetIds);
       migrateRecogInData(this.data);
       this.save();
       return this.get(this.data.current);

@@ -1,4 +1,4 @@
-// 回帰テスト：逐次翻訳の既定オン（defaultsRev 3）と認識既定の revision 4．既存利用者の保存値も一度だけオンにそろえ，その後のオフは尊重する
+// 回帰テスト：逐次翻訳の既定オン（defaultsRev 3）と認識既定の revision 5．既存利用者の保存値も一度だけオンにそろえ，その後のオフは尊重する
 //   node test_live_default.mjs   （サーバー不要・file:// で開く）
 import { chromium } from 'playwright';
 const root = new URL('../../', import.meta.url).href;
@@ -35,7 +35,7 @@ check('2 既存：更新後はオン', v.S === true && v.box === true, JSON.stri
 check('2 既存：他のプリセットもオン', d.presets.mine.settings.transLive === true && d.presets.default.settings.transLive === true);
 check('2 既存：キーの無いプリセットは既定（オン）で読める', await p.evaluate(() => new JimakuPresets.PresetStore().get('old').transLive) === true);
 check('2 既存：ほかの設定は変わらない', d.presets.default.settings.transLiveInterval === 2000 && d.presets.default.settings.fontSize === 77);
-check('2 既存：defaultsRev=4', d.defaultsRev === 4);
+check('2 既存：defaultsRev=5', d.defaultsRev === 5);
 
 // 3. その後に利用者がオフにしたら，再読み込みしてもオフのまま
 await p.evaluate(() => { const el = document.querySelector('[data-bind="transLive"]'); if (el.checked) el.click(); });

@@ -214,3 +214,10 @@
 - [x] TinyASR の `model-not-installed` のときだけモデル状態を更新し，基本タブと取得ボタンを含む詳細を開いて，ボタンをスクロール・フォーカスする
 - [x] フォーカスでダウンロードが始まらないことと，他の TinyASR エラーでタブ／フォーカスを変更しないことを確認し，既存のライブ翻訳テストで他バックエンドの継続動作を確認する
 - [x] TinyASR テスト，ブラウザー回帰テスト，JavaScript 構文検査，`git diff --check` を実行する
+
+## 今回の作業：認識字幕の既定フォントを Noto Sans Hong Kong に変更（2026-12-30）
+- [x] 新規既定，フォント一覧，両ページの Google Fonts 参照，既存プロファイルの明示／暗黙の認識フォント保持を検査する回帰テストを追加し，修正前に失敗を確認する
+- [x] `Noto Sans Hong Kong`（CSS 名 `Noto Sans HK`）を v2 フォント一覧に追加し，設定ページと字幕 overlay の両方で 100–900 ウェイトを読み込む
+- [x] 新規／リセット既定の `lines[0]` だけを Noto Sans HK にし，翻訳行と他の組み込みプリセットを変えず，既存データの暗黙の M PLUS 値を defaults revision 移行で保持する
+- [x] ブラウザーで認識行の選択肢，字幕 overlay の font-family と `font-size-adjust`，別フォント選択時の解除，両 stylesheet 参照と fallback を検証する
+- [x] TinyASR／既定値テスト，ブラウザー回帰テスト，変更した JavaScript の構文検査，`git diff --check` を実行し，再利用可能な知見を `.spec/KNOWLEDGE.md` に記録する

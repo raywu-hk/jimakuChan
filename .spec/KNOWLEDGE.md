@@ -105,3 +105,8 @@
 
 ## 2026-12-30 TinyASR 未取得時の取得ボタンフォーカス
 - モデル未取得時の取得ボタンは基本タブ内の閉じた Advanced `details` にある．フォーカス前にタブと祖先 `details` を開き，モデル状態の更新後も TinyASR 選択・表示・有効状態を確認する．ブラウザー回帰テストは fake microphone を使う localhost で実行し，モデル取得リクエストが出ないことも確認する．
+
+## 2026-12-30 v2 認識字幕フォントの既定
+- Google Fonts の表示名は `Noto Sans Hong Kong`，CSS family は `Noto Sans HK`．`wght@100..900` は Chrome 向け CSS で variable range と `font-display: swap` を返す．
+- `DEFAULTS.lines[0]` だけを変える既定値更新でも，既存保存データの `lines[0].font` 欠落は旧実効値として扱う．preset ID を builtin 補完前に保存し，load と import の revision migration で明示値を維持しつつ，欠落値には旧 `M PLUS Rounded 1c` を入れる．
+- Overlay では Noto が認識行に選ばれた場合のみ `font-size-adjust: from-font` を適用し，別フォント選択時にクリアする．設定ページと overlay の両方で Google Fonts stylesheet を読む．

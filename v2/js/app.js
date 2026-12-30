@@ -35,12 +35,12 @@
   try { engine.bc = new BroadcastChannel('jimakuChan'); } catch (e) {}
 
   const FONTS = [
-    'M PLUS Rounded 1c', 'M PLUS 1p', 'Zen Kaku Gothic New', 'Zen Maru Gothic', 'Noto Sans JP', 'Sawarabi Gothic',
+    'M PLUS Rounded 1c', 'M PLUS 1p', 'Zen Kaku Gothic New', 'Zen Maru Gothic', 'Noto Sans JP', 'Noto Sans HK', 'Sawarabi Gothic',
     'Kosugi Maru', 'Mochiy Pop One', 'Hachi Maru Pop', 'Yusei Magic', 'Reggae One', 'RocknRoll One', 'Dela Gothic One', 'Kaisei Decol', 'Nico Moji',
     // ローカル同梱（font.css）
     'Mamelon', 'YasashisaB', 'HuiFont29', 'MkPOP', 'bananaslipplus', 'katyou', 'TanukiMagic', 'hakidame', 'umeboshi', 'Jiyucho', 'HitmoR', 'nishikiteki', 'Nikumaru', 'KTEGAKI', 'JKGL', 'OhisamaFont', 'nukamiso', 'genkai', 'CP',
   ];
-  const FONT_LABEL = { Mamelon: 'マメロン', YasashisaB: 'やさしさB', HuiFont29: 'ふい字', MkPOP: '851マカポップ', bananaslipplus: 'バナナスリップplus', katyou: '花鳥風月', TanukiMagic: 'たぬき油性マジック', hakidame: '吐き溜', umeboshi: '梅干し', Jiyucho: 'じゆうちょう', HitmoR: 'Hitmo', nishikiteki: 'にしき的', Nikumaru: 'にくまる', KTEGAKI: 'kawaii手書き', JKGL: 'JK Gothic L', OhisamaFont: 'おひさま', nukamiso: 'ぬかみそ', genkai: '源界明朝', CP: 'チェックポイント', 'Nico Moji': 'ニコモジ' };
+  const FONT_LABEL = { 'Noto Sans HK': 'Noto Sans Hong Kong', Mamelon: 'マメロン', YasashisaB: 'やさしさB', HuiFont29: 'ふい字', MkPOP: '851マカポップ', bananaslipplus: 'バナナスリップplus', katyou: '花鳥風月', TanukiMagic: 'たぬき油性マジック', hakidame: '吐き溜', umeboshi: '梅干し', Jiyucho: 'じゆうちょう', HitmoR: 'Hitmo', nishikiteki: 'にしき的', Nikumaru: 'にくまる', KTEGAKI: 'kawaii手書き', JKGL: 'JK Gothic L', OhisamaFont: 'おひさま', nukamiso: 'ぬかみそ', genkai: '源界明朝', CP: 'チェックポイント', 'Nico Moji': 'ニコモジ' };
   // 言語一覧：[コード, 現地表記, 日本語名, 英語名]．UI 言語に応じて「日本語名 (現地表記)」／「English name (現地表記)」で表示する
   const LANG_NAMES = [
     ['ja', '日本語', '日本語', 'Japanese'], ['en', 'English', '英語', 'English'], ['ko', '한국어', '韓国語', 'Korean'],

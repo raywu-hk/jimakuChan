@@ -79,15 +79,20 @@ function makePresetStore(values = {}) {
 const freshPresets = makePresetStore();
 const freshSettings = freshPresets.store.get('default');
 assert.deepEqual([freshSettings.recog, freshSettings.recogModel, freshSettings.autoStart], ['yue-Hant-HK', 'local', false], 'fresh profiles should default to local Cantonese without auto-start');
+assert.equal(freshSettings.lines[0].font, 'Noto Sans HK', 'fresh profiles should default the recognition line to Noto Sans HK');
+assert.deepEqual(freshSettings.lines.slice(1).map(line => line.font), ['M PLUS Rounded 1c', 'M PLUS Rounded 1c', 'M PLUS Rounded 1c'], 'fresh profiles should keep translation line fonts unchanged');
+assert.equal(freshPresets.store.get('gaming').lines[0].font, 'M PLUS Rounded 1c', 'built-in preset fonts should stay unchanged');
+assert.equal(freshPresets.store.get('meeting').lines[0].font, 'Noto Sans JP', 'preset-specific recognition fonts should stay unchanged');
 assert.equal(TinyAsrRecognizer.usesTinyAsr({ lang: freshSettings.recog, processLocally: freshSettings.recogModel === 'local' }), true, 'fresh default settings should select TinyASR');
 freshPresets.store.update({ recog: 'en-US', recogModel: 'cloud', autoStart: true });
 const resetSettings = freshPresets.store.reset();
 assert.deepEqual([resetSettings.recog, resetSettings.recogModel, resetSettings.autoStart], ['yue-Hant-HK', 'local', false], 'reset profiles should use the TinyASR default');
+assert.equal(resetSettings.lines[0].font, 'Noto Sans HK', 'reset profiles should restore the recognition font default');
 
 const oldPresetData = {
   presets: {
     default: { name: 'Standard', settings: {} },
-    custom1: { name: 'Saved choices', settings: { recog: 'en-US', recogModel: 'local', autoStart: false } },
+    custom1: { name: 'Saved choices', settings: { recog: 'en-US', recogModel: 'local', autoStart: false, lines: [{ font: 'Noto Sans JP' }] } },
     custom2: { name: 'Implicit old defaults' },
   },
   current: 'default',
@@ -96,21 +101,30 @@ const oldPresetData = {
 const upgradedPresets = makePresetStore({ jimakuChan_v2_presets: JSON.stringify(oldPresetData) });
 const upgradedDefault = upgradedPresets.store.get('default');
 assert.deepEqual([upgradedDefault.recog, upgradedDefault.recogModel, upgradedDefault.autoStart], ['ja', 'cloud', true], 'existing profiles should retain old effective defaults');
+assert.equal(upgradedDefault.lines[0].font, 'M PLUS Rounded 1c', 'existing profiles should retain the old implicit recognition font');
 const upgradedCustom = upgradedPresets.store.get('custom1');
 assert.deepEqual([upgradedCustom.recog, upgradedCustom.recogModel, upgradedCustom.autoStart], ['en-US', 'local', false], 'existing explicit recognition settings should stay unchanged');
+assert.equal(upgradedCustom.lines[0].font, 'Noto Sans JP', 'existing explicit recognition fonts should stay unchanged');
 const upgradedImplicit = upgradedPresets.store.get('custom2');
 assert.deepEqual([upgradedImplicit.recog, upgradedImplicit.recogModel, upgradedImplicit.autoStart], ['ja', 'cloud', true], 'profiles without a settings object should retain old effective defaults');
+assert.equal(upgradedImplicit.lines[0].font, 'M PLUS Rounded 1c', 'profiles without a saved recognition font should retain the old implicit font');
 const migratedSnapshot = upgradedPresets.localStorage.getItem('jimakuChan_v2_presets');
+assert.equal(JSON.parse(migratedSnapshot).defaultsRev, 5, 'font migration should advance the defaults revision');
 const reloadedPresets = makePresetStore({ jimakuChan_v2_presets: migratedSnapshot });
 assert.deepEqual(
   [reloadedPresets.store.get('default').recog, reloadedPresets.store.get('default').recogModel, reloadedPresets.store.get('default').autoStart],
   ['ja', 'cloud', true],
   'recognition default migration should be idempotent',
 );
+assert.equal(reloadedPresets.store.get('default').lines[0].font, 'M PLUS Rounded 1c', 'font migration should remain stable after reload');
+reloadedPresets.store.update({ lines: [{ font: 'Noto Sans HK' }] }, 'default');
+const afterFontChoice = makePresetStore({ jimakuChan_v2_presets: reloadedPresets.localStorage.getItem('jimakuChan_v2_presets') });
+assert.equal(afterFontChoice.store.get('default').lines[0].font, 'Noto Sans HK', 'the migration should not overwrite a later user font choice');
 const importedPresets = makePresetStore();
 importedPresets.store.importJSON(JSON.stringify({ app: 'jimakuChan', version: 'old', data: oldPresetData }));
 const importedSettings = importedPresets.store.get('default');
 assert.deepEqual([importedSettings.recog, importedSettings.recogModel, importedSettings.autoStart], ['ja', 'cloud', true], 'imported old profiles should retain old effective defaults');
+assert.equal(importedSettings.lines[0].font, 'M PLUS Rounded 1c', 'imported old profiles should retain the old implicit recognition font');
 const legacyPresets = makePresetStore({
   jimakuChan_presets: JSON.stringify({ default: { name: 'Legacy', settings: {} } }),
   selectedPreset: 'default',
