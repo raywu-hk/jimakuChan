@@ -457,7 +457,10 @@
     let any = false;
     results.forEach(r => {
       const slot = r.slot + 1;
-      if (r.ok) { showLine(slot, filt(engine.filterTrans[r.slot], r.text), '', true, correction); any = true; }
+      if (r.ok) {
+        const replaceVisibleInterim = !!engine.shown[slot].interim;
+        showLine(slot, filt(engine.filterTrans[r.slot], r.text), '', !replaceVisibleInterim, correction); any = true;
+      }
       else if (live.gen === liveGenAtFinal && liveSettle([slot])) any = true;   // 逐次翻訳：次の発話がまだ始まっていなければ途中の訳を残す
     });
     if (any) startTransTimer();

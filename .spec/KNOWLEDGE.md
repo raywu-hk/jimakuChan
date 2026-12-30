@@ -118,3 +118,7 @@
 
 ## 2026-12-30 TinyASR EOU 字幕ちらつき
 - 表示済み TinyASR interim を EOU final で置き換えるとき `animate: true` を再適用すると，既存 `.txt` の fade が再スタートして不透明度が 0 になり，ちらついて見える．表示中 interim がある final だけアニメーションを止め，新規表示の fade と他バックエンドを維持する．回帰ではアプリの表示契約と Chromium の実 overlay 不透明度を確認する．
+
+## 2026-12-30 翻訳字幕の確定時ちらつき
+- `engine.shown[slot].interim` が空でないときは翻訳 interim が表示中である．final は本文を置き換えるが出現アニメーションを再生しない．空行への新しい final では既存の出現アニメーションを維持する．
+- Modern Web Guidance の検索に専用の live-caption guide はなかった．Motion guide は reduced-motion への対応を求めるが，現在の `v2/css/overlay.css` には `prefers-reduced-motion` override がない．これは確定時ちらつきとは別の UI 課題である．

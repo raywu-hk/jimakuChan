@@ -10,6 +10,18 @@ await ctx.addInitScript(() => { try { localStorage.clear(); } catch (e) {} });
 const p = await ctx.newPage();
 const errs = []; p.on('pageerror', e => errs.push('PAGEERR: ' + e.message));
 await p.goto(root + 'index.html'); await p.waitForTimeout(1500);
+const overlay = p.frames().find(frame => frame.url().includes('overlay.html'));
+if (!overlay) throw new Error('overlay preview frame missing');
+await overlay.evaluate(() => {
+  window.__fadeLines = [];
+  document.addEventListener('animationstart', event => {
+    if (event.animationName !== 'jc-fade') return;
+    const line = event.target.closest('.line');
+    if (line) window.__fadeLines.push(line.id);
+  }, true);
+});
+const clearFadeLines = () => overlay.evaluate(() => { window.__fadeLines = []; });
+const fadeLines = () => overlay.evaluate(() => window.__fadeLines.slice());
 // このテストは偽 Web Speech を使うため，TinyASR の新しい既定ではなくクラウド Web Speech を明示する
 await p.evaluate(() => {
   const settings = window.jimakuApp.S;
@@ -71,25 +83,28 @@ check('0 既定：逐次翻訳はオン', await p.evaluate(() => window.jimakuAp
 
 // 1. オフ：途中は訳さない・確定後だけ
 {
+  await clearFadeLines();
   await setLive(false); await reset();
   const { ok, seen } = await sayAndWatch(TEXT);
   await p.waitForTimeout(400);
-  const s = await shown(); const n = await p.evaluate(() => window.__tl.calls.length);
+  const s = await shown(); const n = await p.evaluate(() => window.__tl.calls.length); const fades = await fadeLines();
   check('1 オフ：発話できた', ok);
   check('1 オフ：途中の翻訳は出ない', seen.every(x => !x.i1));
   check('1 オフ：翻訳は確定の 1 回だけ', n === 1, 'calls=' + n);
   check('1 オフ：確定訳が出る', s[1].text === TR('en', TEXT) && !s[1].interim, JSON.stringify(s[1]));
+  check('1 オフ：空行への新しい確定翻訳は fade する', fades.includes('line1'), JSON.stringify(fades));
 }
 
 // 2. オン：途中から訳が出て書き換わり，確定で全文に置き換わる
 {
+  await clearFadeLines();
   await setLive(true); await reset();
   check('2 オン：更新間隔の既定は 1000ms', await p.evaluate(() => window.jimakuApp.S.transLiveInterval) === 1000);
   await setNum('transLiveInterval', 500);
   const { seen } = await sayAndWatch(TEXT);
   const distinct = [...new Set(seen.map(x => x.i1).filter(Boolean))];
   await p.waitForTimeout(400);
-  const s = await shown(); const tl = await p.evaluate(() => ({ n: window.__tl.calls.length, maxConc: window.__tl.maxConc, calls: window.__tl.calls }));
+  const s = await shown(); const tl = await p.evaluate(() => ({ n: window.__tl.calls.length, maxConc: window.__tl.maxConc, calls: window.__tl.calls })); const fades = await fadeLines();
   check('2 オン：途中の翻訳が出る', distinct.length >= 2, 'distinct=' + distinct.length + ' 例=' + (distinct[0] || ''));
   const finalTranslationBody = TR('en', TEXT).slice(4).trimStart();
   const partialsMatch = distinct.every(d => d.startsWith('[en]') && finalTranslationBody.startsWith(d.slice(4).trimStart()));
@@ -97,6 +112,7 @@ check('0 既定：逐次翻訳はオン', await p.evaluate(() => window.jimakuAp
   const liveFull = tl.calls.filter(c => c.isLive).map(c => TR('en', c.text));
   check('2 オン：途中の訳は末尾 2 語を隠して出す', distinct.every(d => liveFull.some(f => f.split(' ').slice(0, -2).join(' ') === d)) && distinct.every(d => !liveFull.includes(d)), '例=' + distinct[distinct.length - 1]);
   check('2 オン：同時に走る翻訳は 1 本', tl.maxConc === 1, 'maxConc=' + tl.maxConc);
+  check('2 オン：表示中の途中翻訳を確定訳で置き換えても fade しない', !fades.includes('line1'), JSON.stringify(fades));
   const lc = tl.calls.filter(c => c.isLive); const gaps = lc.slice(1).map((c, i) => c.at - lc[i].at);
   check('2 オン：翻訳の開始間隔 ≥ 設定した 500ms', gaps.length >= 2 && gaps.every(g => g >= 490), 'gaps=' + gaps.join(','));
   check('2 オン：確定で全文の訳に置き換わる', s[1].text === TR('en', TEXT) && s[1].interim === '', JSON.stringify(s[1]));

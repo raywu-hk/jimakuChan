@@ -238,3 +238,11 @@
 - [x] 表示中の TinyASR 暫定字幕を確定字幕へ置き換えるときだけ出現アニメーションを止め，新規表示と他バックエンドを維持する
 - [x] Chromium の実 overlay で fade 中の確定置換が不透明度を落とさず，空行への新規表示は fade することを確認する
 - [x] TinyASR／overlay 対象テスト，JavaScript 構文検査，`git diff --check` を実行し，再利用可能な知見を `.spec/KNOWLEDGE.md` に記録する
+
+## 今回の作業：逐次翻訳確定時の字幕ちらつき（2026-12-30）
+- [x] `test_live_trans.mjs` に暫定翻訳から確定翻訳への overlay アニメーション回帰検査を追加し，確定置換で fade が再生される現状を修正前に検出する
+- [x] 表示中の翻訳 interim がある場合だけ確定翻訳の出現アニメーションを止め，新しい確定翻訳のアニメーションと認識行を維持する
+- [x] Chromium の実 overlay で置換後の字幕・不透明度と，新規確定翻訳の fade を確認する
+- [x] 逐次翻訳／TinyASR 対象テスト，JavaScript 構文検査，`git diff --check` を実行する
+- [x] Modern Web Guidance の字幕／動きに関する検索を行い，reduced-motion 未対応を別件として記録する
+- [x] `.spec/KNOWLEDGE.md` と `.agent/memory/MEMORY.md` を更新し，差分を確認して `commit` と `push` を行う

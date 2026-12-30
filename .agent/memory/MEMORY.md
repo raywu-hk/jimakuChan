@@ -43,3 +43,4 @@
 - **宣伝動画の効果音**（2026-10-14 神託 PV）：「神々しい」＝西洋・キリスト教的（パイプオルガン，女性コーラスの「アー」，ウィンドベル＝ツリーチャイムの「ちりちりーん」，「パーン」と光が差す和音）．**鐘・鈴・梵鐘・ハープ（琴に聞こえる）は和風・仏教的になるので使わない**．合成は v2/tools/promo_video/sfx_divine.py，ビルドは build_divine.mjs（--remix で音だけ作り直し）
 - TinyASR のモデル未取得時は取得ボタンが基本タブ内の閉じた Advanced `details` にあるため，モデル状態を更新後，タブと disclosure を開いてからフォーカスする（2026-12-30）
 - TinyASR EOU で表示中 interim を final に置き換えるときは出現アニメーションを再適用しない．既存 `engine.shown[0].interim` を使ってその置換だけ `animate: false` にし，新規表示と他バックエンドは維持する（2026-12-30）
+- 翻訳も `engine.shown[slot].interim` が表示中なら final 置換で出現アニメーションを再適用しない．新しい翻訳 final は従来どおり fade する．Modern Web Guidance は caption 専用 guide を持たないが，overlay の reduced-motion 未対応を別課題として示した（2026-12-30）
