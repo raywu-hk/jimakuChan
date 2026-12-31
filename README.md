@@ -3,10 +3,10 @@
 リアルタイム音声認識・翻訳字幕アプリケーション  
 ストリーマーやコンテンツクリエイター向けの多言語対応字幕ソリューション
 
-## ✨ v2 β（2026-08）
+## ✨ アプリ
 
-全面再実装した v2 を **https://sayonari.github.io/jimakuChan/v2/** で β 公開中（従来版はこのまま利用できます）．  
-OBS へのワンクリック追加（obs-websocket）・見た目テーマ・伏字ルールの見直し・連続認識（オプション）など．詳細は [v2/README.md](v2/README.md)．
+アプリは TypeScript で書かれており，`/` から直接開きます．
+OBS 連携，音声認識，翻訳，字幕表示の設定については [docs/usage.md](docs/usage.md) を参照してください．
 
 ## 🚀 デモ・体験版
 
@@ -15,117 +15,86 @@ OBS へのワンクリック追加（obs-websocket）・見た目テーマ・伏
 
 ## 📖 機能概要
 
-### 🎤 音声認識機能
-- **リアルタイム音声認識**: Web Speech APIによる高精度な音声認識
-- **20+言語対応**: 日本語、英語、中国語、韓国語など多数の言語をサポート
-- **カスタム辞書機能**: 固有名詞や専門用語の認識精度向上
-- **不適切語フィルタリング**: 配信に適さない言葉の自動フィルタリング
-- **信頼度表示**: 音声認識結果の信頼度をパーセンテージで表示
-
-### 🌐 翻訳機能
-- **同時多言語翻訳**: 最大3言語への同時翻訳出力
-- **Google Translate API連携**: 高精度な機械翻訳
-- **翻訳ステータス表示**: リアルタイムでの翻訳進行状況表示
-- **翻訳回数カウント**: API使用量の把握
-
-### 🎨 表示カスタマイズ
-- **豊富なフォント選択**: システムフォント + カスタムフォント対応
-- **柔軟な色・サイズ設定**: 文字色、背景色、ストローク色、サイズの詳細設定
-- **位置・配置調整**: 上下左右の配置、テキスト揃えの設定
-- **プリセット機能**: 11種類の事前設定されたスタイルプリセット
-
-### ⏰ タイマー機能
-- **独立タイマーシステム**: 音声認識と翻訳で個別のタイマー設定
-- **視覚的プログレスバー**: 削除までの残り時間を直感的に表示
-- **カスタムタイミング**: ミリ秒単位での削除タイミング調整
-
-### 🔊 音声出力連携
-- **棒読みちゃん対応**: WebSocket経由での音声読み上げ連携
+- Web Speech API による音声認識と，広東語向けのローカル TinyASR 認識
+- 最大 3 言語への翻訳，Chrome Translator API と GAS 翻訳
+- 字幕の表示設定，プリセット，伏字フィルタ，棒読みちゃん連携
+- 専用の字幕オーバーレイ，OBS Browser Source と obs-websocket 連携
+- 認識結果だけを字幕として表示し，未確定の interim text は表示しない
 
 ## 🏗️ システム構成
 
 ### ファイル構成
+
 ```
-jimakuChan/
-├── index.html          # 設定インターフェース
-├── main.html           # 字幕表示エンジン
-├── js/
-│   └── bouyomichan_client.js # 棒読みちゃんWebSocketクライアント
-├── font/               # カスタムフォントファイル
-├── font.css            # フォント定義
-└── run_server.py       # 開発用HTTPSサーバー
+index.html          # 設定画面
+overlay.html        # 字幕表示画面
+js/*.ts             # TypeScript アプリケーション
+css/                # アプリ・字幕スタイル・同梱フォント定義
+tests/              # Native Vite+ unit and browser tests
+tools/promo_video/  # Promo-video tools
+vite.config.ts      # Vite+ multi-page build
 ```
 
 ### 技術スタック
-- **フロントエンド**: HTML5, CSS3, Vanilla JavaScript
+
+- **フロントエンド**: HTML5, CSS3, TypeScript
 - **音声認識**: Web Speech API (webkitSpeechRecognition)
 - **翻訳API**: Google Apps Script経由のGoogle Translate API
 - **音声出力**: WebSocket (棒読みちゃん連携)
-- **開発サーバー**: Python HTTPS Server (SSL証明書付き)
+- **開発・ビルド**: Vite+ (`vp`) と Vite
 
 ## 🛠️ セットアップ・使用方法
 
 ### 1. 基本セットアップ
-```bash
-# リポジトリクローン
-git clone https://github.com/sayonari/jimakuChan.git
-cd jimakuChan
 
-# 開発用HTTPSサーバー起動 (Web Speech API要件)
-python run_server.py
+```bash
+npm install
+npm run dev
 ```
 
 ### 2. ブラウザアクセス
+
 ```
-https://localhost:4443/
+http://localhost:4444/
 ```
 
+`localhost` はブラウザーの secure context なので，マイク権限を使えます．`npm run check` は型を確認し，`npm run test:fast` はブラウザーを起動しない速いフィードバックを実行します．`npm test` はブラウザーテストを含む全テストを実行します．本番用ファイルは `npm run build` で `dist/` に出力します．`npm run preview` でビルド結果を確認できます．
+ブラウザーのテストを最初に実行する前に `npm run test:install` で Chromium をインストールしてください．
+
+GitHub Pages は `.github/workflows/pages.yml` から `dist/` を配信します．リポジトリ設定の Pages source を `GitHub Actions` にしてください．
+
 ### 3. 翻訳機能セットアップ
+
 1. Google Apps Scriptで翻訳プロキシを作成
 2. スクリプトIDを「翻訳API設定」に入力
 3. 必要に応じて翻訳言語を設定
 
 ### 4. 配信ソフトでの使用
+
 1. 設定完了後、字幕表示画面のURLをコピー
 2. OBS Studio等でBrowserSourceとして追加
 3. マイクアクセスを許可して音声認識開始
 
-## 🎯 最新の改良点 (2025年6月版)
-
-### ✨ 新機能・改善
-- **独立タイマーシステム**: 音声認識と翻訳で個別のタイマー管理
-- **視覚的プログレスバー**: 削除までの残り時間を2つのプログレスバーで表示
-- **システムフォント検出**: ブラウザにインストールされたフォントの自動検出
-- **翻訳ステータス表示**: リアルタイムでの翻訳進行状況表示
-- **レイアウト安定化**: 全角スペース置換によるレイアウトシフト防止
-- **UI改善**: 設定画面の横スクロール問題解決、iframe枠線除去
-
-### 🔧 技術的改善
-- **タイマー精度向上**: 50ms間隔での滑らかなプログレスバー更新
-- **エラーハンドリング強化**: API制限、認証エラーの詳細表示
-- **フォント管理改善**: Canvas APIによるシステムフォント検出
-- **設定保存機能**: プリセット設定の確実な保存・読み込み
-- **CSS最適化**: box-sizing統一による一貫したレイアウト
-
 ## 📚 詳細設定ガイド
 
-設定方法などの詳しい紹介ページ：  
-**http://www.sayonari.com/trans_asr/index_asr.html**
+設定方法と開発時の確認方法は [docs/usage.md](docs/usage.md) を参照してください．
 
 ## 🤝 開発・貢献
 
 ### 開発者
+
 - **さぁたん** - メイン開発
 - **さよなりω/(大学教員)西村良太** - 共同開発
 
 ### ライセンス
+
 プロジェクトのライセンス情報については、LICENSEファイルを参照してください。
 
 ### 課題・要望
+
 GitHubのIssuesページで課題報告や機能要望を受け付けています。
 
 ---
 
 **jimakuChan** - 音声認識字幕ちゃん  
-Version 2025.7.6 14:45
-
+Version 2026.12.30

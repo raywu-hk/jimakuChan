@@ -1,0 +1,29 @@
+{
+  "name": "jimakuchan",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vp dev --host localhost --port 4444 --strictPort",
+    "build": "vp build",
+    "preview": "vp preview --host localhost --port 4444 --strictPort",
+    "check": "vp check --fix-dangerously js vite.config.ts",
+    "test": "vp test",
+    "test:fast": "vp test --exclude tests/browser/browser.test.ts",
+    "test:browser": "vp test --testNamePattern=browser",
+    "test:install": "playwright install chromium"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "playwright": "1.62.1",
+    "typescript": "7.1.2",
+    "vite-plus": "1.12.0"
+  },
+  "overrides": {
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.5000",
+    "vitest": "5.1.2"
+  },
+  "engines": {
+    "node": "^22.18.0 || ^24.11.0 || >=26.0.0"
+  }
+}

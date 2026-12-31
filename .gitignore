@@ -41,9 +41,11 @@ chrome_auto_translate.md
 __pycache__/
 *.pyc
 
-# v2 tools
-v2/tools/promo_video/node_modules/
-v2/tools/promo_video/build/
-v2/tools/promo_video/assets/
-v2/tools/promo_video/.venv/
+# Promo-video outputs
+tools/promo_video/build/
+tools/promo_video/assets/
+tools/promo_video/.venv/
+tests/browser/build/
+node_modules/
+dist/
 .output/

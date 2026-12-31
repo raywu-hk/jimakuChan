@@ -1,0 +1,11 @@
+import "./i18n.ts";
+import "./bouyomichan_client.ts";
+import "./chrome_translator.ts";
+import "./filter.ts";
+import "./mic.ts";
+import "./recognizer.ts";
+import "./tinyasr.ts";
+import "./translator.ts";
+import "./obs.ts";
+import "./presets.ts";
+import "./app.ts";
