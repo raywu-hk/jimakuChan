@@ -89,6 +89,14 @@ body {
 .line.is-hidden {
   display: none;
 }
+.line.is-empty:not(.is-hidden)[lang]:not([lang=""]) {
+  display: block;
+  visibility: hidden;
+}
+.stage[data-theme="box"] .line.is-empty:not(.is-hidden)[lang]:not([lang=""]),
+.stage[data-theme="pill"] .line.is-empty:not(.is-hidden)[lang]:not([lang=""]) {
+  min-height: 1.59em;
+}
 .stage.keep-height .line.is-empty {
   display: block;
   visibility: hidden;
