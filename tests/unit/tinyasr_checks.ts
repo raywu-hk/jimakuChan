@@ -1005,6 +1005,28 @@ export async function runTinyAsrChecks(): Promise<void> {
     "post-EOU replay must not expose transcript text as interim results",
   );
 
+  const delayedReplayRecognizer = new TinyAsrRecognizer({ shortPause: 0 });
+  const delayedReplayEvents = [];
+  delayedReplayRecognizer.addEventListener("interim", (event) =>
+    delayedReplayEvents.push(["interim", event.detail.text]),
+  );
+  delayedReplayRecognizer.addEventListener("final", (event) =>
+    delayedReplayEvents.push(["final", event.detail.text]),
+  );
+  delayedReplayRecognizer._handleEvents([{ type: "partial", open: [{ text: "前の文" }], tail: [] }]);
+  delayedReplayRecognizer._handleEvents([{ type: "eou", p: 0.9 }]);
+  delayedReplayRecognizer._handleEvents([{ type: "partial", open: [{ text: "次の文" }], tail: [] }]);
+  delayedReplayRecognizer._handleEvents([{ type: "partial", open: [{ text: "前の文！" }], tail: [] }]);
+  assert.deepEqual(
+    delayedReplayEvents,
+    [
+      ["interim", "前の文"],
+      ["final", "前の文"],
+      ["interim", "次の文"],
+    ],
+    "a delayed replay from the previous sentence must not replace the new interim caption",
+  );
+
   const replayWithNextRecognizer = new TinyAsrRecognizer({ shortPause: 0 });
   const replayWithNextEvents = [];
   replayWithNextRecognizer.addEventListener("activity", (event) =>

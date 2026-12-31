@@ -459,7 +459,6 @@
         if (commit) this._pendingFinalReplay = expected.slice(incoming.length).trimStart();
         return { text: "", replayed: true };
       }
-      this._pendingFinalReplay = "";
       return { text, replayed: false };
     }
 
