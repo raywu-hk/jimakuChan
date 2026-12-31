@@ -1525,7 +1525,7 @@
   // ======================================================================
   let hintTimer = null;
   const previewBackgroundModes = ["auto", "color", "checker", "black"] as const;
-  let previewBgMode: (typeof previewBackgroundModes)[number] = "color";
+  let previewBgMode: (typeof previewBackgroundModes)[number] = "checker";
   function sendPreviewMode() {
     sendLocal({
       type: "previewMode",

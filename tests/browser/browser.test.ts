@@ -39,7 +39,7 @@ afterAll(async () => {
 test("browser: interim speech and translation behavior", runInterimCaptionBrowserChecks, 60_000);
 test("browser: saved preset migration behavior", runPresetMigrationBrowserChecks, 60_000);
 test("browser: speech-to-translation spacing behavior", runCaptionSpacingBrowserChecks, 60_000);
-test("browser: green preview background behavior", runPreviewBackgroundChecks, 60_000);
+test("browser: transparent preview background behavior", runPreviewBackgroundChecks, 60_000);
 test("browser: TinyASR missing-model focus behavior", runTinyAsrFocusBrowserChecks, 60_000);
 test("browser: microphone and audio processing behavior", runAudioFeatureBrowserChecks, 120_000);
 test("browser: stalled microphone recovery behavior", runTrackStallBrowserChecks, 120_000);
