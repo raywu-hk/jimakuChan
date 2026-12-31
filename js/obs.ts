@@ -182,7 +182,8 @@
         const finish = (ok, err) => {
           if (settled) return;
           settled = true;
-          ok ? resolve(this) : reject(err);
+          if (ok) resolve(this);
+          else reject(err);
         };
         ws.onopen = () => {};
         ws.onerror = () => {

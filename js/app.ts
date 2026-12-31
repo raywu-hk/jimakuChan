@@ -324,13 +324,13 @@
   function sendLocal(msg) {
     const f = $("#previewFrame");
     try {
-      f.contentWindow && f.contentWindow.postMessage({ jimakuChan: msg }, "*");
+      f.contentWindow?.postMessage({ jimakuChan: msg }, "*");
     } catch {}
     try {
-      engine.popup && !engine.popup.closed && engine.popup.postMessage({ jimakuChan: msg }, "*");
+      if (engine.popup && !engine.popup.closed) engine.popup.postMessage({ jimakuChan: msg }, "*");
     } catch {}
     try {
-      engine.bc && engine.bc.postMessage(msg);
+      engine.bc?.postMessage(msg);
     } catch {}
   }
   function sendObs(msg) {
@@ -465,11 +465,6 @@
       clearLines([1, 2, 3]);
     }, S.timer);
     tickBars();
-  }
-  function stopTransTimer() {
-    clearTimeout(engine.transTimer);
-    engine.transTimer = null;
-    setBar("#barTrans", "#barTransT", 0, "");
   }
   function setBar(bar, txt, pct, label) {
     $(bar).style.width = pct + "%";
@@ -1763,7 +1758,9 @@
       const r = new FileReader();
       r.onload = () => {
         try {
-          S = store.importJSON(String(r.result));
+          if (typeof r.result !== "string")
+            throw new Error("Settings file could not be read as text.");
+          S = store.importJSON(r.result);
           renderAll();
           afterSettingsReplaced();
           toast(t("msgImported"), "ok");
@@ -1958,7 +1955,7 @@
       const d = target.closest("details");
       if (d) d.open = true;
       target.scrollIntoView({ behavior: "smooth", block: "center" });
-      target.focus && target.focus();
+      target.focus?.();
     });
     $("#btnCopyChromeUrl").addEventListener("click", () => {
       void navigator.clipboard

@@ -362,7 +362,7 @@ registerProcessor('jimaku-gate', JimakuGate);`;
         this.stream2 = null;
       }
       try {
-        this._src && this._src.disconnect();
+        this._src?.disconnect();
       } catch {}
       try {
         void (this._ctx && this._ctx.close());
@@ -474,7 +474,7 @@ registerProcessor('jimaku-gate', JimakuGate);`;
         this.stream2 = null;
       }
       try {
-        this._src2 && this._src2.disconnect();
+        this._src2?.disconnect();
       } catch {}
       this._src2 = null;
       if (!deviceId || !this._ctx) {

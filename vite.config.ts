@@ -17,6 +17,10 @@ export default defineConfig({
   },
   lint: {
     ignorePatterns: ["**/*.js", "dist/**"],
+    rules: {
+      // This rule requires strictNullChecks, which the current codebase does not enable.
+      "typescript/no-useless-default-assignment": "off",
+    },
     options: {
       typeAware: true,
       typeCheck: true,

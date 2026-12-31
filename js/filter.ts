@@ -63,6 +63,7 @@
   const RE_SPACED =
     /^[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Armenian}\p{Script=Georgian}0-9'’\-\s.]+$/u;
   const RE_HANGUL = /^[\p{Script=Hangul}\s]+$/u;
+  const graphemeSegmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
   function toFullWidth(s) {
     return s.replace(/[!-~]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0xfee0));
@@ -144,7 +145,8 @@
       work = work.replace(this.badRe, (m) => {
         if (!this.opts.keepLength) return this.opts.maskChar.repeat(3);
         // トークン文字が含まれる場合は長さ計算から除外
-        const len = [...m.replace(/[\uE000-\uE9FF]/g, "")].length || 3;
+        const len =
+          Array.from(graphemeSegmenter.segment(m.replace(/[\uE000-\uE9FF]/g, ""))).length || 3;
         return this.opts.maskChar.repeat(len);
       });
 

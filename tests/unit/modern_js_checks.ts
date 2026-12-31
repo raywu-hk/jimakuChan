@@ -53,6 +53,13 @@ export async function runModernJsChecks(): Promise<void> {
     ["short", "long phrase"],
     "sorting should not mutate the caller array",
   );
+  const familyEmoji = "👨‍👩‍👧‍👦";
+  const emojiFilter = new filterContext.window.JimakuFilter.WordFilter([familyEmoji]);
+  assert.equal(
+    emojiFilter.apply(familyEmoji),
+    "*",
+    "mask length should count a joined emoji as one visible character",
+  );
 
   const clone = presetsSource.match(/^  const clone = .*;$/m)?.[0];
   assert.ok(clone, "preset clone helper should exist");

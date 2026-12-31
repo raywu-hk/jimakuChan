@@ -431,7 +431,12 @@
     const text = (value: unknown, fallback: string) =>
       typeof value === "string" ? value : fallback;
     const num = (value: unknown, fallback: number) => {
-      const n = Number.parseFloat(String(value));
+      const n =
+        typeof value === "number"
+          ? value
+          : typeof value === "string"
+            ? Number.parseFloat(value)
+            : Number.NaN;
       return Number.isNaN(n) ? fallback : n;
     };
     const lines: CaptionLineSettings[] = [

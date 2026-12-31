@@ -313,7 +313,7 @@
     paint(i);
     if (animate) {
       line.classList.remove("animate");
-      line.offsetWidth;
+      line.getBoundingClientRect();
       line.classList.add("animate");
     }
   }
@@ -439,7 +439,7 @@
   } catch {}
   function reply(m: OverlayMessage) {
     try {
-      bc && bc.postMessage(m);
+      bc?.postMessage(m);
     } catch {}
   }
 

@@ -81,7 +81,7 @@
     }
     close() {
       try {
-        shared.ws && shared.ws.close();
+        shared.ws?.close();
       } catch {}
     }
   }

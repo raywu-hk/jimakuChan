@@ -25,7 +25,7 @@ Preconditions:
 - **Open filter settings.** Take a snapshot and run `await page.click('role:button[name="フィルタ・辞書"]')` (or use the observed English name). The filter card and its test field appear.
 - **Record starting values.** Read the visible field values and checkbox state with `page.evaluate()`. This is read-only. Keep the original `extraBad`, `filterOn`, and filter-test input values for restoration.
 - **Add a masking token.** If `filterOn` was false, click `role:checkbox[name="不適切な語を *** に置き換える"]`. Fill `textarea[data-bind="extraBad"]` with the original words plus `verifytoken` on a new line.
-- **Test the rule.** Fill `#filterTestIn` with `verifytoken appears here`. Wait for `text="→ *** appears here"`; the visible output must mask the token and keep the rest of the text.
+- **Test the rule.** Fill `#filterTestIn` with `verifytoken appears here`. Wait for `text="→ *********** appears here"`; the eleven stars preserve the token's length, and the rest of the text stays visible.
 - **Restore settings.** Fill `textarea[data-bind="extraBad"]` and `#filterTestIn` with their original values. If `filterOn` was false, click the checkbox again. Confirm the temporary token rule is gone before leaving the page.
 - **Proof.** Capture the before/action/result snapshots and a screenshot of the masked output. Do not claim a match from the remote community list as proof of the user-defined rule.
 
