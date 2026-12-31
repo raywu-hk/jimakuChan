@@ -5,8 +5,9 @@ export async function runTwitchPresetChecks(): Promise<void> {
   const presetSource = await readTypeScript(new URL("../../js/presets.ts", import.meta.url));
   const recognizerSource = await readTypeScript(new URL("../../js/recognizer.ts", import.meta.url));
 
-  function makePresetStore() {
+  function makePresetStore(initial) {
     const entries = new Map();
+    if (initial) entries.set("jimakuChan_v2_presets", JSON.stringify(initial));
     const localStorage = {
       getItem: (key) => entries.get(key) ?? null,
       setItem: (key, value) => entries.set(key, String(value)),
@@ -28,6 +29,26 @@ export async function runTwitchPresetChecks(): Promise<void> {
     [settings.textAlign, settings.vAlign],
     ["center", "bottom"],
     "Twitch Stream should center subtitles while keeping them at the bottom",
+  );
+  assert.deepEqual(settings.lineSpacing, [4, 0, 0], "fresh profiles should use a small first gap");
+
+  const migratedStore = makePresetStore({
+    presets: {
+      twitch_stream: { name: "Twitch", settings: { lineSpacing: [0, 6, 8] } },
+      custom1: { name: "Custom", settings: { lineSpacing: [12, 0, 0] } },
+    },
+    current: "twitch_stream",
+    defaultsRev: 6,
+  });
+  assert.deepEqual(
+    migratedStore.get("twitch_stream").lineSpacing,
+    [4, 6, 8],
+    "old default spacing should migrate to the small speech-to-translation gap",
+  );
+  assert.deepEqual(
+    migratedStore.get("custom1").lineSpacing,
+    [12, 0, 0],
+    "a custom nonzero speech-to-translation gap should be preserved",
   );
 
   let now = 0;

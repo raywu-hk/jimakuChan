@@ -349,7 +349,7 @@ export async function runTinyAsrChecks(): Promise<void> {
   const migratedSnapshot = upgradedPresets.localStorage.getItem("jimakuChan_v2_presets");
   assert.equal(
     JSON.parse(migratedSnapshot).defaultsRev,
-    6,
+    7,
     "caption migration should advance the defaults revision",
   );
   const reloadedPresets = makePresetStore({ jimakuChan_v2_presets: migratedSnapshot });

@@ -85,8 +85,8 @@ export async function runPresetMigrationBrowserChecks(): Promise<void> {
       };
     });
     check(
-      "revision 6 removes obsolete values from saved presets",
-      migrated.revision === 6 && migrated.noObsolete,
+      "revision 7 removes obsolete values from saved presets",
+      migrated.revision === 7 && migrated.noObsolete,
       migrated,
     );
     check(
@@ -133,7 +133,7 @@ export async function runPresetMigrationBrowserChecks(): Promise<void> {
     });
     check(
       "importing an older saved-profile export also removes obsolete values",
-      importedStore.revision === 6 &&
+      importedStore.revision === 7 &&
         importedStore.settings.timer === 2345 &&
         importedStore.noObsolete,
       importedStore,

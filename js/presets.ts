@@ -164,7 +164,7 @@
     textAlign: "center",
     vAlign: "bottom",
     whiteSpace: "normal",
-    lineSpacing: [0, 0, 0],
+    lineSpacing: [4, 0, 0],
     loudReact: false,
     loudStrength: "mid", // 声の大きさで字幕が反応（既定オフ）
     // フィルタ・辞書
@@ -570,6 +570,14 @@
     }
     d.defaultsRev = Math.max(Number(d.defaultsRev) || 0, 6);
   }
+  function migrateCaptionSpacingDefault(d: PresetData, presetIds: string[]) {
+    if (d.defaultsRev >= 7) return;
+    for (const id of presetIds) {
+      const spacing = d.presets[id]?.settings?.lineSpacing;
+      if (Array.isArray(spacing) && spacing[0] === 0) spacing[0] = 4;
+    }
+    d.defaultsRev = 7;
+  }
 
   // ---- ストア -----------------------------------------------------------
   type LegacyPresetData = {
@@ -635,6 +643,7 @@
       migrateRecognitionDefaults(d, presetIds);
       migrateRecognitionFontDefault(d, presetIds);
       migrateConfirmedCaptionSettings(d);
+      migrateCaptionSpacingDefault(d, presetIds);
       migrateRecogInData(d);
       this.data = d;
       this.save();
@@ -775,6 +784,7 @@
       migrateRecognitionDefaults(this.data, importedPresetIds);
       migrateRecognitionFontDefault(this.data, importedPresetIds);
       migrateConfirmedCaptionSettings(this.data);
+      migrateCaptionSpacingDefault(this.data, importedPresetIds);
       migrateRecogInData(this.data);
       this.save();
       return this.get(this.data.current);
