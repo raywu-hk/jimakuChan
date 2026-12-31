@@ -8,6 +8,7 @@
  *
  * メッセージ：
  *   {type:'config', config:{...}}                       表示設定
+ *   {type:'interim', slot:0-3, text:''}                          途中結果の字幕更新
  *   {type:'text', slot:0-3, text:'', animate:bool}                確定済み字幕の更新（slot0=認識，1..3=翻訳）
  *   {type:'activity', speaking:bool}                             認識中の声量反応状態
  *   {type:'clear', slots:[0,1,2,3]}                     行を消す
@@ -245,10 +246,17 @@
   }
 
   // ---- テキスト描画 -----------------------------------------------------
-  const state: { text: string; speaking: boolean }[] = [0, 1, 2, 3].map(() => ({
+  const state: { text: string; speaking: boolean; interim: boolean }[] = [0, 1, 2, 3].map(() => ({
     text: "",
     speaking: false,
+    interim: false,
   }));
+  const clearTimers: Array<ReturnType<typeof setTimeout> | null> = [null, null, null, null];
+  function cancelClearTimer(i: number) {
+    const timer = clearTimers[i];
+    if (timer !== null) clearTimeout(timer);
+    clearTimers[i] = null;
+  }
   const isTicker = (i: number) => {
     const nowrap = cfg.lines[i]?.nowrap;
     return typeof nowrap === "boolean" ? nowrap : cfg.whiteSpace === "nowrap";
@@ -292,6 +300,7 @@
     const line = lines[i],
       txt = txts[i];
     const plain = plainOf(i);
+    line.classList.toggle("is-interim", state[i].interim);
     // 内容が同じなら DOM を触らない（OBS 定期同期の再送で再描画・アニメが起きないように）．
     // フェード中の行は消去を中断して再表示する
     if (
@@ -342,6 +351,12 @@
           animate: typeof value.animate === "boolean" ? value.animate : false,
         };
       }
+      case "interim": {
+        const slot = typeof value.slot === "number" ? value.slot : Number(value.slot);
+        if (!Number.isInteger(slot) || slot < 0 || slot > 3 || typeof value.text !== "string")
+          return null;
+        return { type: "interim", slot, text: value.text };
+      }
       case "activity":
         return typeof value.speaking === "boolean"
           ? { type: "activity", speaking: value.speaking }
@@ -382,9 +397,20 @@
         break;
       case "text": {
         const i = msg.slot;
+        cancelClearTimer(i);
         state[i].text =
           isPreview && typeof msg.previewText === "string" ? msg.previewText : msg.text || "";
+        state[i].interim = false;
         render(i, isTicker(i) ? false : !!msg.animate);
+        if (i === 0) setLoud(lastLv);
+        break;
+      }
+      case "interim": {
+        const i = msg.slot;
+        cancelClearTimer(i);
+        state[i].text = msg.text;
+        state[i].interim = true;
+        render(i, false);
         if (i === 0) setLoud(lastLv);
         break;
       }
@@ -403,15 +429,20 @@
         if (!slots.length) slots = [0, 1, 2, 3];
         slots.forEach((i) => {
           if (msg.soft) {
+            cancelClearTimer(i);
             lines[i].classList.add("fade-out");
-            setTimeout(() => {
+            const timer = setTimeout(() => {
+              if (clearTimers[i] !== timer) return;
+              clearTimers[i] = null;
               if (lines[i].classList.contains("fade-out")) {
-                state[i] = { text: "", speaking: false };
+                state[i] = { text: "", speaking: false, interim: false };
                 render(i, false);
               }
             }, 360);
+            clearTimers[i] = timer;
           } else {
-            state[i] = { text: "", speaking: false };
+            cancelClearTimer(i);
+            state[i] = { text: "", speaking: false, interim: false };
             render(i, false);
           }
         });

@@ -171,11 +171,20 @@ export async function runAudioFeatureBrowserChecks(): Promise<void> {
     const frame = () => p.frames().find((f) => /overlay\.html/.test(f.url()));
     const line0 = () =>
       frame().evaluate(() => document.getElementById("line0").querySelector(".txt").textContent);
+    const interimCaption = () =>
+      frame().evaluate(() => ({
+        text: document.getElementById("line0").querySelector(".txt").textContent.trim(),
+        provisional: document.getElementById("line0").classList.contains("is-interim"),
+      }));
     p.evaluate(() =>
       window.__fakeSR.say("ミュートの試験につかう長めの文章をゆっくり話します", { cps: 1 }),
     ).catch(() => {});
     await p.waitForTimeout(1500);
-    check((await line0()) === "", "(4) 発話途中の認識文字は overlay に表示しない");
+    const interimState = await interimCaption();
+    check(
+      interimState.text.length > 0 && interimState.provisional,
+      "(4) 発話途中の認識字幕を provisional として overlay に表示",
+    );
     await p.click("#btnMute");
     await p.waitForTimeout(500);
     check((await line0()) === "", "(4) ミュートで字幕を表示しない");

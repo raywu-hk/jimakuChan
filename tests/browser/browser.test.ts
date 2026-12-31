@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { runAudioFeatureBrowserChecks } from "./audio_features_checks.ts";
 import { runCaptionSpacingBrowserChecks } from "./caption_spacing_checks.ts";
 import { runPresetMigrationBrowserChecks } from "./confirmed_migration_checks.ts";
-import { runConfirmedOnlyBrowserChecks } from "./confirmed_only_checks.ts";
+import { runInterimCaptionBrowserChecks } from "./interim_caption_checks.ts";
 import { runMicrophoneBrowserChecks } from "./mic_checks.ts";
 import { runSoftPauseBrowserChecks } from "./soft_checks.ts";
 import { runSpeechFontBrowserChecks } from "./speech_font_checks.ts";
@@ -35,7 +35,7 @@ afterAll(async () => {
   if (server) await server.close();
 });
 
-test("browser: confirmed-only caption behavior", runConfirmedOnlyBrowserChecks, 60_000);
+test("browser: interim speech and translation behavior", runInterimCaptionBrowserChecks, 60_000);
 test("browser: saved preset migration behavior", runPresetMigrationBrowserChecks, 60_000);
 test("browser: speech-to-translation spacing behavior", runCaptionSpacingBrowserChecks, 60_000);
 test("browser: TinyASR missing-model focus behavior", runTinyAsrFocusBrowserChecks, 60_000);

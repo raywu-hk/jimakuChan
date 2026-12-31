@@ -49,7 +49,7 @@
     lastLv: 0,
     loudSent: -1,
     loudAt: 0,
-    shown: [0, 1, 2, 3].map(() => ({ text: "", previewText: "" })), // 各行の現在の確定表示内容（再送・OBS 同期用）
+    shown: [0, 1, 2, 3].map(() => ({ text: "", previewText: "", interim: false })), // 各行の現在の表示内容（再送・OBS 同期用）
     localFonts: null,
   };
   try {
@@ -379,10 +379,16 @@
       replace: boolean;
       previewText?: string;
     } = { type: "text", slot, text, animate, replace };
-    engine.shown[slot] = { text, previewText };
+    engine.shown[slot] = { text, previewText, interim: false };
     sendLocal(previewText ? { ...msg, previewText } : msg);
     sendObs(msg);
     // テキストソース（任意）
+    const name = S.obs.textSources && S.obs.textSources[slot];
+    if (name && engine.obs.connected) engine.obs.setText(name, text).catch(() => {});
+  }
+  function showInterimLine(slot, text) {
+    engine.shown[slot] = { text, previewText: "", interim: true };
+    broadcast({ type: "interim", slot, text });
     const name = S.obs.textSources && S.obs.textSources[slot];
     if (name && engine.obs.connected) engine.obs.setText(name, text).catch(() => {});
   }
@@ -411,6 +417,10 @@
   function resendState(send, all = false) {
     engine.shown.forEach((c, slot) => {
       if (!all && !c.text) return;
+      if (c.interim) {
+        send({ type: "interim", slot, text: c.text });
+        return;
+      }
       const msg: {
         type: "text";
         slot: number;
@@ -427,7 +437,7 @@
   function clearLines(slots, soft = true) {
     if (slots.includes(0)) setSpeechActive(false);
     slots.forEach((i) => {
-      engine.shown[i] = { text: "", previewText: "" };
+      engine.shown[i] = { text: "", previewText: "", interim: false };
     });
     broadcast({ type: "clear", slots, soft });
     if (engine.obs.connected)
@@ -584,6 +594,65 @@
   // エンジン（認識 → 表示 → 翻訳）
   // ======================================================================
   let utteranceSeq = 0;
+  const interimTranslation = {
+    generation: 0,
+    latestText: "",
+    pendingText: "",
+    inFlight: false,
+    lastStartedAt: 0,
+    timer: null as number | null,
+  };
+  const INTERIM_TRANSLATION_INTERVAL = 1000;
+
+  function cancelInterimTranslation() {
+    interimTranslation.generation++;
+    interimTranslation.latestText = "";
+    interimTranslation.pendingText = "";
+    clearTimeout(interimTranslation.timer);
+    interimTranslation.timer = null;
+  }
+
+  function queueInterimTranslation(text: string) {
+    if (!text.trim() || text === interimTranslation.latestText) return;
+    interimTranslation.generation++;
+    interimTranslation.latestText = text;
+    interimTranslation.pendingText = text;
+    void processInterimTranslation();
+  }
+
+  async function processInterimTranslation() {
+    if (interimTranslation.inFlight || !interimTranslation.pendingText) return;
+    const delay = INTERIM_TRANSLATION_INTERVAL - (Date.now() - interimTranslation.lastStartedAt);
+    if (delay > 0) {
+      if (interimTranslation.timer !== null) return;
+      interimTranslation.timer = window.setTimeout(() => {
+        interimTranslation.timer = null;
+        void processInterimTranslation();
+      }, delay);
+      return;
+    }
+
+    const text = interimTranslation.pendingText;
+    const generation = interimTranslation.generation;
+    interimTranslation.pendingText = "";
+    interimTranslation.inFlight = true;
+    interimTranslation.lastStartedAt = Date.now();
+    try {
+      const results = await engine.translator.translateLive(text, S.recog, S.trans.slice());
+      if (generation !== interimTranslation.generation || !engine.running || engine.muted) return;
+      results.forEach((result) => {
+        if (!result.ok || result.slot == null) return;
+        const slot = result.slot + 1;
+        showInterimLine(slot, filt(engine.filterTrans[result.slot], result.text));
+      });
+    } catch (error) {
+      console.warn("[trans] interim translation failed", error);
+    } finally {
+      interimTranslation.inFlight = false;
+      if (interimTranslation.pendingText) void processInterimTranslation();
+    }
+  }
+
   function clearNoResultUI() {
     const b = $("#btnNoResultHelp");
     if (b.hidden) return;
@@ -696,6 +765,10 @@
         clearNoResultUI();
         if (!engine.muted) onSpeechActivity();
       });
+      listenRecognition(R, "interim", (detail) => {
+        clearNoResultUI();
+        if (!engine.muted) onInterim(detail.text);
+      });
       listenRecognition(R, "final", handleFinal);
     } else {
       window.JimakuRecognizer.bindResultEvents(R, {
@@ -710,16 +783,42 @@
     return R;
   }
   function onInterim(text) {
-    if (!String(text || "").trim()) return;
+    const raw = String(text || "");
+    if (!raw.trim()) {
+      if (engine.shown[0].interim) {
+        cancelInterimTranslation();
+        clearLines([0, 1, 2, 3], false);
+      }
+      return;
+    }
     onSpeechActivity();
+    const replaced = applyReplace(tidy(raw));
+    const shown = filt(engine.filterRecog, replaced);
+    if (!shown.trim()) {
+      if (engine.shown[0].interim) {
+        cancelInterimTranslation();
+        clearLines([0, 1, 2, 3], false);
+      }
+      return;
+    }
+    if (!engine.shown[0].interim) {
+      utteranceSeq++;
+      cancelInterimTranslation();
+      clearLines([1, 2, 3], false);
+    }
+    showInterimLine(0, shown);
+    queueInterimTranslation(replaced);
   }
   function onSpeechActivity() {
     endWelcome();
     if (engine.speechTimer) stopSpeechTimer();
     setSpeechActive(true);
   }
-
   async function onFinal(text, detail: RecognitionEventDetail = {}, tinyAsr = false) {
+    const seq = ++utteranceSeq;
+    cancelInterimTranslation();
+    const interimSlots = [1, 2, 3].filter((slot) => engine.shown[slot].interim);
+    if (interimSlots.length) clearLines(interimSlots, false);
     const correction = !!detail.replace;
     let replaced = applyReplace(tidy(text));
     if (tinyAsr) replaced = replaced.replace(/\.$/, "");
@@ -738,7 +837,6 @@
     // 翻訳
     const targets = S.trans.slice();
     if (!targets.some((x) => x && x !== "none")) return;
-    const seq = ++utteranceSeq;
     setPill("#pillTrans", "busy", t("pillTransBusy"));
     const results = await engine.translator.translateAll(replaced, S.recog, targets);
     if (seq !== utteranceSeq || engine.muted) return; // 新しい発話が来ていたら（ミュートされたら）古い結果は捨てる
@@ -776,6 +874,7 @@
     $("#btnStart").hidden = on;
     $("#btnStop").hidden = !on;
     if (!on) {
+      cancelInterimTranslation();
       setSpeechActive(false);
       if (engine.mic) engine.mic.close(keepTab);
       setMicPill({ running: false, listening: false });
@@ -1040,6 +1139,7 @@
     engine.muted = on;
     if (engine.mic) engine.mic.configure({ muted: on });
     if (on) {
+      cancelInterimTranslation();
       setSpeechActive(false);
       engine.lastFinal = "";
       stopSpeechTimer();

@@ -33,13 +33,12 @@ Existing `jimakuChan_v2_*` browser-storage keys remain in place so saved setting
 ## 動作の流れ
 
 ```
-Chrome(index.html)  ── 音声認識 ──▶ 語句置換 → 伏字 → 確定字幕 {type:'text', slot, text}
-      │                                          │
-      │  postMessage      ┌───────────────────────┼─────────────────────────┐
-      ▼                   ▼                       ▼                         ▼
- プレビュー iframe   表示ウィンドウ(popup)   OBS ブラウザソース          OBS テキストソース(任意)
- overlay.html        overlay.html?popup=1     overlay.html               SetInputSettings
-                     (BroadcastChannel)      (obs-websocket → obs-browser emit_event)
+Chrome(index.html)  ── 音声認識 ──▶ interim {type:'interim'} ──▶ 途中字幕
+      │                    └─ 確定結果 → 翻訳 → {type:'text'} ──▶ 確定字幕
+      │  postMessage / BroadcastChannel / obs-websocket
+      ▼
+ プレビュー iframe ・ 表示ウィンドウ(popup) ・ OBS ブラウザソース ・ OBS テキストソース(任意)
+ overlay.html          overlay.html?popup=1       overlay.html            SetInputSettings
 ```
 
 - 表示設定も同じ経路で `{type:'config'}` として配るので，設定画面でいじった見た目が OBS 側にも即反映される
@@ -66,7 +65,7 @@ Chrome(index.html)  ── 音声認識 ──▶ 語句置換 → 伏字 → �
 
 - **Sentence break (`shortPause`) は 1000 ms**．Web Speech は途中結果が 1 秒変わらないときに文を区切る．TinyASR は高信頼 EOU（`p > 0.5`）で即時確定し，この値は EOU がない場合の予備待機だけに使う．
 - **Clear after (`timer`) は 5000 ms**．確定した認識字幕と翻訳字幕をそれぞれ約 5 秒表示してから消す．長い訳文には短いことがあるため，利用者が調整できる．DCMP の放送字幕ガイドは約 1.33〜6 秒を示すが，これはゲーム overlay 専用の基準ではない（[DCMP Captioning Key](https://dcmp.org/learn/597-captioning-key---text)）．
-- 翻訳字幕は認識が確定した後に表示する．途中結果からの翻訳更新は行わない．
+- 途中の認識字幕は音声認識の更新に合わせて表示し，確定結果で置き換える．途中翻訳は利用可能な Chrome Translator だけを使い，最大 1 秒に 1 回，最新の認識文を翻訳する．途中翻訳では GAS を呼ばない．確定後の翻訳は選択中の翻訳方式を使う．
 - 1000 ms の pause は対話システムで使われる 0.5〜1 秒の baseline の上端で，文中の pause による早すぎる区切りを抑える側の初期値である（[SRI end-of-utterance study](https://www.sri.com/wp-content/uploads/2021/12/is_the_speaker_done_yet.pdf)）．Twitch 固有の普遍的な最適値ではない．実際の話速，言語，配信画面に合わせて値を調整する．
 
 ## 入力の音声処理・声量反応・ミュート（すべて既定オフ）
@@ -99,10 +98,11 @@ position:absolute; inset:0; -webkit-text-stroke: calc(縁 * 2) 色; z-index:-1 }
 実装：`.line[data-wrap="nowrap"]{direction:rtl}` で溢れを左側に逃がし，中の `.txt` を `direction:ltr` に戻す．
 （2026-08-17 まで存在した「過去の確定文を同じ行に蓄積して左へ流す」動作は廃止：前の文が残って見えるため）
 
-## 確定字幕
+## 途中字幕と確定字幕
 
-- TinyASR は認識途中のテキストを内部で使うが，アプリには字幕テキストとして渡さない．発話中の状態だけを通知し，字幕・OBS text source には確定結果だけを送る．
-- 翻訳は確定した認識文だけに対して実行し，翻訳字幕も確定後に表示する．
+- Web Speech と TinyASR は，更新された認識途中のテキストを `interim` イベントでアプリへ渡す．TinyASR の発話中状態は別の `activity` イベントでも通知する．
+- 途中の認識字幕は provisional として表示する．確定結果で認識字幕を置き換え，確定翻訳は選択中の翻訳方式で表示する．
+- 途中翻訳は Chrome Translator が利用できる場合だけ行い，最大 1 秒に 1 回，最新の認識文だけを処理する．GAS は途中翻訳に使わないため，途中結果で GAS の利用回数は増えない．
 - `<<`／`>>` の途中マーカーと設定は削除した．既存プロフィールや URL に値が残っても表示には使わない．Settings revision 6 removes old marker and live-translation values.
 - テスト：リポジトリ直下で `npm test`（ブラウザーの認識イベントと翻訳はモック）
 
@@ -116,6 +116,7 @@ position:absolute; inset:0; -webkit-text-stroke: calc(縁 * 2) 色; z-index:-1 }
 
 | 日付       | 内容                                                                                                                                                             |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-31 | 途中の認識字幕を復帰し，Chrome Translator で最新の途中訳を最大 1 秒に 1 回表示．GAS は途中翻訳に使わない                                                       |
 | 2026-12-30 | Twitch Stream プリセットを追加．新規既定，1000 ms 区切り fallback，5000 ms 表示時間，紫系 lower-third                                                            |
 | 2026-12-30 | 字幕と翻訳を確定結果だけに変更．途中マーカーと逐次翻訳表示を削除                                                                                                 |
 | 2026-11-28 | 逐次翻訳：確定訳の最低表示時間（1〜3 秒）／途中の訳の末尾 2 語を出さない／Google 翻訳 (GAS) では既定オフ・オンにするときに回数制限の注意・更新は 2 秒に 1 回まで |

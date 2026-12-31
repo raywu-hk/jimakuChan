@@ -133,6 +133,7 @@ declare global {
     onStatus: (text: string, level: string) => void;
     _chrome: ChromeTranslatorApi | null;
     checkChrome(): Promise<boolean>;
+    translateLive(text: string, source: string, targets: string[]): Promise<TranslationResult[]>;
     translateAll(text: string, source: string, targets: string[]): Promise<TranslationResult[]>;
     chromeModelStatus(source: string, target: string): Promise<string>;
     preloadChrome(source: string, target: string): Promise<boolean>;
@@ -358,6 +359,7 @@ declare global {
 
   type OverlayMessage =
     | { type: "config"; config: Partial<OverlayConfig> }
+    | { type: "interim"; slot: number; text: string }
     | {
         type: "text";
         slot: number;

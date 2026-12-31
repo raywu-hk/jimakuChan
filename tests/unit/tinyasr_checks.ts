@@ -585,6 +585,8 @@ export async function runTinyAsrChecks(): Promise<void> {
     "TinyASR should receive the selected and processed mic track",
   );
   const subtitleCalls = [];
+  const interimCalls = [];
+  const interimTranslationInputs = [];
   const translationInputs = [];
   const subtitleContext = {
     S: { recog: "yue-Hant-HK", trans: ["en"], bouyomi: false },
@@ -592,7 +594,7 @@ export async function runTinyAsrChecks(): Promise<void> {
       filterRecog: null,
       filterTrans: [],
       speechTimer: null,
-      shown: [{ text: "" }, { text: "" }, { text: "" }, { text: "" }],
+      shown: [0, 1, 2, 3].map(() => ({ text: "", interim: false })),
       muted: false,
       translator: {
         translateAll: async (text) => {
@@ -608,10 +610,21 @@ export async function runTinyAsrChecks(): Promise<void> {
     setSpeechActive: (speaking) => {
       subtitleContext.engine.speaking = speaking;
     },
+    cancelInterimTranslation() {},
+    clearLines: (slots) => {
+      slots.forEach((slot) => {
+        subtitleContext.engine.shown[slot] = { text: "", interim: false };
+      });
+    },
+    showInterimLine: (slot, text) => {
+      interimCalls.push([slot, text]);
+      subtitleContext.engine.shown[slot] = { text, interim: true };
+    },
+    queueInterimTranslation: (text) => interimTranslationInputs.push(text),
     endWelcome() {},
     showLine: (...args) => {
       subtitleCalls.push(args);
-      subtitleContext.engine.shown[args[0]] = { text: args[1] };
+      subtitleContext.engine.shown[args[0]] = { text: args[1], interim: false };
     },
     startSpeechTimer() {},
     setPill() {},
@@ -623,10 +636,15 @@ export async function runTinyAsrChecks(): Promise<void> {
     subtitleContext,
   );
   subtitleContext.onInterim("途中結果.");
-  assert.equal(
-    subtitleCalls.length,
-    0,
-    "recognition interim text should not be sent to a subtitle row",
+  assert.deepEqual(
+    interimCalls,
+    [[0, "途中結果."]],
+    "recognition interim text should appear as provisional speech",
+  );
+  assert.deepEqual(
+    interimTranslationInputs,
+    ["途中結果."],
+    "interim speech should queue a live translation",
   );
   assert.equal(
     subtitleContext.engine.speaking,
@@ -640,7 +658,7 @@ export async function runTinyAsrChecks(): Promise<void> {
       .at(-1)
       .slice(0, 2),
     [0, "確定結果"],
-    "TinyASR final subtitles should hide a trailing period",
+    "TinyASR final subtitles should replace interim speech and hide a trailing period",
   );
   assert.equal(
     subtitleCalls.filter((call) => call[0] === 0).at(-1)[2],
@@ -759,22 +777,32 @@ export async function runTinyAsrChecks(): Promise<void> {
     finalOnlyActivity.push(event.detail.speaking),
   );
   finalOnlyRecognizer._handleEvents([{ type: "partial", open: [{ text: "暫時文字" }], tail: [] }]);
-  assert.deepEqual(finalOnlyResults, [], "TinyASR should not expose partial transcript results");
+  assert.deepEqual(
+    finalOnlyResults,
+    [["interim", "暫時文字"]],
+    "TinyASR should expose partial transcript as interim text",
+  );
   assert.deepEqual(
     finalOnlyActivity,
     [true],
-    "TinyASR should preserve speech activity without exposing partial text",
+    "TinyASR should preserve speech activity with partial text",
   );
   finalOnlyRecognizer._handleEvents([{ type: "eou", p: 0.9 }]);
   assert.deepEqual(
     finalOnlyResults,
-    [["final", "暫時文字"]],
-    "TinyASR should expose the transcript after EOU confirms it",
+    [
+      ["interim", "暫時文字"],
+      ["final", "暫時文字"],
+    ],
+    "TinyASR should expose the transcript as final after EOU confirms it",
   );
 
   const spacedRecognizer = new TinyAsrRecognizer({ shortPause: 0 });
   const spacingFinals = [];
   spacedRecognizer.addEventListener("activity", () => subtitleContext.onSpeechActivity());
+  spacedRecognizer.addEventListener("interim", (event) =>
+    subtitleContext.onInterim(event.detail.text),
+  );
   spacedRecognizer.addEventListener("final", (event) =>
     spacingFinals.push(subtitleContext.onFinal(event.detail.text, event.detail, true)),
   );
@@ -794,7 +822,12 @@ export async function runTinyAsrChecks(): Promise<void> {
   assert.equal(
     subtitleCountBeforeSpacingFinal,
     subtitleCountBeforeSpacing,
-    "TinyASR partial text should not update the subtitle row",
+    "TinyASR partial text should not update the confirmed subtitle row",
+  );
+  assert.deepEqual(
+    interimCalls.at(-1),
+    [0, "Speech title needs spaces"],
+    "TinyASR partial text should appear with normalized English word spaces",
   );
   spacedRecognizer._handleEvents([{ type: "eou", p: 0.9 }]);
   await Promise.all(spacingFinals);
@@ -1051,6 +1084,16 @@ export async function runTinyAsrChecks(): Promise<void> {
     fallbackFinals,
     [{ text: "第二", soft: true, reason: "shortPause" }],
     "a positive shortPause should finalize when EOU is absent",
+  );
+
+  const interimRecognizer = new TinyAsrRecognizer();
+  const interimResults = [];
+  interimRecognizer.addEventListener("interim", (event) => interimResults.push(event.detail.text));
+  interimRecognizer._handleEvents([{ type: "partial", open: [{ text: "途中字幕" }], tail: [] }]);
+  assert.deepEqual(
+    interimResults,
+    ["途中字幕"],
+    "TinyASR should expose partial speech as an interim result",
   );
 
   const immediateEou = new TinyAsrRecognizer({ shortPause: freshSettings.shortPause });

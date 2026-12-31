@@ -19,7 +19,7 @@ OBS 連携，音声認識，翻訳，字幕表示の設定については [docs/
 - 最大 3 言語への翻訳，Chrome Translator API と GAS 翻訳
 - 字幕の表示設定，プリセット，伏字フィルタ，棒読みちゃん連携
 - 専用の字幕オーバーレイ，OBS Browser Source と obs-websocket 連携
-- 認識結果だけを字幕として表示し，未確定の interim text は表示しない
+- 途中の認識字幕と，利用可能な Chrome Translator による暫定訳を表示し，確定結果で置き換える
 
 ## 🏗️ システム構成
 

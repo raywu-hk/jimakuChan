@@ -140,5 +140,31 @@ export async function runLanguageCodeChecks(): Promise<void> {
     "GAS fallback source must use Cantonese",
   );
   assert.equal(gasResult.text, "translated");
+
+  const liveCalls = [];
+  const liveTranslator = new window.JimakuTranslator();
+  liveTranslator._chrome = {
+    isAvailable: true,
+    normalizeLanguageCode: (code) => code,
+    translate: async (text, source, target) => {
+      liveCalls.push({ text, source, target });
+      return `[${target}] ${text}`;
+    },
+  };
+  liveTranslator.gasKey = "test-key";
+  liveTranslator._gas = async () => {
+    throw new Error("interim translation must not use GAS");
+  };
+  const liveResults = await liveTranslator.translateLive("partial", "ja", ["en", "none"]);
+  assert.deepEqual(
+    liveResults,
+    [{ lang: "en", text: "[en] partial", ok: true, via: "chrome", slot: 0 }],
+    "live translation should use Chrome for configured targets",
+  );
+  assert.deepEqual(
+    liveCalls,
+    [{ text: "partial", source: "ja", target: "en" }],
+    "live translation should not call GAS",
+  );
   await window.chromeTranslator.cleanup();
 }

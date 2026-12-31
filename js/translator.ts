@@ -114,6 +114,36 @@
       };
     }
 
+    /** Interim translation stays local and does not fall back to GAS. */
+    async translateLive(text, src, targets): Promise<TranslationResult[]> {
+      if (!text.trim() || !this.chromeAvailable || !this._chrome) return [];
+      const active = targets
+        .map((lang, slot) => ({ lang, slot }))
+        .filter((x) => x.lang && x.lang !== "none");
+      if (!active.length) return [];
+      const source = this._chrome.normalizeLanguageCode(src);
+      return Promise.all(
+        active.map(async ({ lang, slot }) => {
+          const target = this._chrome.normalizeLanguageCode(lang);
+          if (source === target || gasNormalize(src) === gasNormalize(lang))
+            return { lang, text, ok: true, via: "same", slot };
+          try {
+            const translated = await this._chrome.translate(text, source, target);
+            return { lang, text: translated, ok: true, via: "chrome", slot };
+          } catch (error) {
+            return {
+              lang,
+              text: "",
+              ok: false,
+              via: "chrome",
+              error: error.message || String(error),
+              slot,
+            };
+          }
+        }),
+      );
+    }
+
     /** 複数言語へ並列翻訳 */
     async translateAll(text, src, targets) {
       const active = targets.map((t, i) => ({ t, i })).filter((x) => x.t && x.t !== "none");

@@ -43,17 +43,27 @@ export async function runSoftPauseBrowserChecks(): Promise<void> {
     setTimeout(() => inst._emit("", "こんばんは 今日 も よろしく", false), 200);
   });
   await p.waitForTimeout(400);
-  const interimLine = await p
-    .frames()
-    .find((frame) => frame.url().includes("overlay.html"))
-    .evaluate(() => document.getElementById("line0").textContent.trim());
-  assert.equal(interimLine, "", "the app should hide interim text before the pause fallback");
+  const overlay = p.frames().find((frame) => frame.url().includes("overlay.html"));
+  const interimCaption = await overlay.evaluate(() => ({
+    text: document.getElementById("line0").textContent.trim(),
+    provisional: document.getElementById("line0").classList.contains("is-interim"),
+  }));
+  assert.deepEqual(
+    interimCaption,
+    { text: "こんばんは今日もよろしく", provisional: true },
+    "the app should show the latest interim speech before the pause fallback",
+  );
   await p.waitForFunction(() => window.__finals.length === 1, undefined, { timeout: 3000 });
   const firstFinal = await p.evaluate(() => window.__finals[0].text);
   assert.equal(
     firstFinal,
     "こんばんは 今日 も よろしく",
     "shortPause should still finalize the latest recognized text",
+  );
+  await overlay.waitForFunction(
+    () =>
+      !document.getElementById("line0").classList.contains("is-interim") &&
+      document.getElementById("line0").textContent.trim() === "こんばんは今日もよろしく",
   );
   await p.evaluate(() => {
     const inst = window.webkitSpeechRecognition.active;
@@ -74,6 +84,6 @@ export async function runSoftPauseBrowserChecks(): Promise<void> {
     "the soft final and continuation should each be emitted once",
   );
   assert.deepEqual(errs, [], "the app should not raise browser errors");
-  console.log("Soft pause finalization, hidden interim captions, and correction passed.");
+  console.log("Interim speech, soft pause finalization, and correction passed.");
   await b.close();
 }

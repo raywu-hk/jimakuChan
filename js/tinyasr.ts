@@ -419,7 +419,10 @@
         const text = this._currentText();
         if (text.trim()) {
           this._emit("activity", { speaking: true });
-          if (text !== previousText) this._schedulePause(text);
+          if (text !== previousText) {
+            this._emit("interim", { text });
+            this._schedulePause(text);
+          }
         } else this._clearPauseTimer();
       }
     }

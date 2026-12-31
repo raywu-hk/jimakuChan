@@ -75,6 +75,15 @@ body {
   white-space: pre-wrap;
   min-height: 0;
 }
+.line.is-interim {
+  font-style: italic;
+}
+.line.is-interim .txt {
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+  text-decoration-color: currentColor;
+  text-underline-offset: 0.14em;
+}
 .line:empty,
 .line.is-empty,
 .line.is-hidden {

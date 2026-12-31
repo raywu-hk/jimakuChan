@@ -1,6 +1,6 @@
 import { chromium } from "playwright";
 import { fileURLToPath } from "node:url";
-export async function runConfirmedOnlyBrowserChecks(): Promise<void> {
+export async function runInterimCaptionBrowserChecks(): Promise<void> {
   const appRoot = new URL(process.env.JIMAKU_ROOT || "http://localhost:4444/");
   const browser = await chromium.launch({
     args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"],
@@ -25,7 +25,7 @@ export async function runConfirmedOnlyBrowserChecks(): Promise<void> {
     await context.addInitScript(() => {
       try {
         localStorage.clear();
-      } catch  {}
+      } catch {}
     });
     const appPage = await context.newPage();
     const appErrors = [];
@@ -71,11 +71,6 @@ export async function runConfirmedOnlyBrowserChecks(): Promise<void> {
         timer: 0,
         trans: ["en", "none", "none"],
         translationMethod: "chrome",
-        transLive: true,
-        transLiveGas: true,
-        interimLeft: " << ",
-        interimRight: " >>",
-        interimOpacity: 100,
       });
       window.jimakuApp.store.update(settings);
       const translator = window.jimakuApp.engine.translator;
@@ -112,7 +107,8 @@ export async function runConfirmedOnlyBrowserChecks(): Promise<void> {
       controls,
     );
 
-    const finalText = "Confirmed speech only should appear after this sentence ends";
+    const interimText = "Interim speech should appear before this sentence ends";
+    const finalText = "Confirmed speech replaces the interim sentence";
     await appPage.evaluate(() => document.getElementById("btnStart").click());
     await appPage.waitForTimeout(700);
     const sendResult = (type, text) =>
@@ -124,27 +120,40 @@ export async function runConfirmedOnlyBrowserChecks(): Promise<void> {
         },
         { type, text },
       );
-    await sendResult("interim", finalText);
-    await appPage.waitForTimeout(1500);
-    const during = await overlay.evaluate(() =>
-      [0, 1, 2, 3].map((i) => document.getElementById("line" + i).textContent.trim()),
+    await sendResult("interim", interimText);
+    await overlay.waitForFunction(
+      (text) => document.getElementById("line0").textContent.trim() === text,
+      interimText,
     );
+    await overlay.waitForFunction(
+      (text) => document.getElementById("line1").textContent.trim() === `[en] ${text}`,
+      interimText,
+    );
+    const during = await overlay.evaluate(() => ({
+      lines: [0, 1].map((i) => document.getElementById("line" + i).textContent.trim()),
+      interim: document.getElementById("line0").classList.contains("is-interim"),
+      decoration: getComputedStyle(document.querySelector("#line0 .txt")).textDecorationStyle,
+    }));
     const translationsDuring = await appPage.evaluate(() => window.__translationCalls.slice());
     check(
-      "The app hides interim speech and translation captions",
-      during.every((text) => !text),
+      "The app displays interim speech as provisional text",
+      during.lines[0] === interimText && during.interim && during.decoration === "dotted",
       during,
     );
     check(
-      "The app does not request translation before speech is confirmed",
-      translationsDuring.length === 0,
+      "The app displays a live translation before speech is confirmed",
+      during.lines[1] === `[en] ${interimText}` &&
+        translationsDuring.length === 1 &&
+        translationsDuring[0].kind === "interim",
       translationsDuring,
     );
     await sendResult("final", finalText);
     await overlay.waitForFunction(
       (text) =>
         document.getElementById("line0").textContent.trim() === text &&
-        document.getElementById("line1").textContent.trim() === `[en] ${text}`,
+        document.getElementById("line1").textContent.trim() === `[en] ${text}` &&
+        !document.getElementById("line0").classList.contains("is-interim") &&
+        !document.getElementById("line1").classList.contains("is-interim"),
       finalText,
       { timeout: 10000 },
     );
@@ -153,14 +162,99 @@ export async function runConfirmedOnlyBrowserChecks(): Promise<void> {
     );
     const translationCalls = await appPage.evaluate(() => window.__translationCalls.slice());
     check(
-      "The app displays confirmed speech and its final translation",
+      "Confirmed speech and translation replace interim captions",
       finalLines[0] === finalText && finalLines[1] === `[en] ${finalText}`,
       finalLines,
     );
     check(
-      "The app makes only one final translation request",
-      translationCalls.length === 1 && translationCalls[0].kind === "final",
+      "The app requests an interim translation and then a final translation",
+      translationCalls.length === 2 &&
+        translationCalls[0].kind === "interim" &&
+        translationCalls[1].kind === "final",
       translationCalls,
+    );
+
+    const oldInterimText = "An older interim translation should be discarded";
+    const latestInterimText = "The latest interim translation should display";
+    await appPage.evaluate(() => {
+      const translator = window.jimakuApp.engine.translator;
+      window.__liveTranslationTexts = [];
+      translator.translateLive = (text, _source, targets) => {
+        window.__liveTranslationTexts.push(text);
+        const results = targets.flatMap((lang, slot) =>
+          lang && lang !== "none"
+            ? [{ slot, lang, text: `[${lang}] ${text}`, ok: true, via: "chrome" }]
+            : [],
+        );
+        if (text === "An older interim translation should be discarded") {
+          return new Promise((resolve) => {
+            window.__releaseOldInterimTranslation = () => resolve(results);
+          });
+        }
+        return Promise.resolve(results);
+      };
+    });
+    await sendResult("interim", oldInterimText);
+    await appPage.waitForFunction(() => window.__liveTranslationTexts.length === 1);
+    await sendResult("interim", latestInterimText);
+    await appPage.evaluate(() => window.__releaseOldInterimTranslation());
+    await appPage.waitForFunction(() => window.__liveTranslationTexts.length === 2, undefined, {
+      timeout: 5000,
+    });
+    await overlay.waitForFunction(
+      (text) => document.getElementById("line1").textContent.trim() === `[en] ${text}`,
+      latestInterimText,
+    );
+    const liveCaption = await overlay.evaluate(() =>
+      document.getElementById("line1").textContent.trim(),
+    );
+    const liveTranslationTexts = await appPage.evaluate(() => window.__liveTranslationTexts);
+    check(
+      "A newer interim speech update replaces a delayed older interim translation",
+      liveTranslationTexts.join("|") === `${oldInterimText}|${latestInterimText}` &&
+        liveCaption === `[en] ${latestInterimText}`,
+      { liveTranslationTexts, liveCaption },
+    );
+
+    const pendingFinalText = "An older final should not overwrite new speech";
+    const nextInterimText = "This is the next interim sentence";
+    await appPage.evaluate(() => {
+      const translator = window.jimakuApp.engine.translator;
+      translator.translateAll = (text, _source, targets) => {
+        window.__translationCalls.push({ kind: "final", text });
+        if (text === "An older final should not overwrite new speech") {
+          return new Promise((resolve) => {
+            window.__releaseOldFinalTranslation = () =>
+              resolve(
+                targets.flatMap((lang, slot) =>
+                  lang && lang !== "none"
+                    ? [{ slot, lang, text: `[${lang}] ${text}`, ok: true, via: "chrome" }]
+                    : [],
+                ),
+              );
+          });
+        }
+        return Promise.resolve([]);
+      };
+    });
+    await sendResult("final", pendingFinalText);
+    await appPage.waitForFunction(() => typeof window.__releaseOldFinalTranslation === "function");
+    await sendResult("interim", nextInterimText);
+    await overlay.waitForFunction(
+      (text) =>
+        document.getElementById("line0").textContent.trim() === text &&
+        document.getElementById("line0").classList.contains("is-interim"),
+      nextInterimText,
+    );
+    await appPage.evaluate(() => window.__releaseOldFinalTranslation());
+    await appPage.waitForTimeout(100);
+    const staleFinalLine = await overlay.evaluate(() =>
+      document.getElementById("line1").textContent.trim(),
+    );
+    check(
+      "An older final translation does not overwrite a newer interim caption",
+      staleFinalLine !== `[en] ${pendingFinalText}`,
+      staleFinalLine,
     );
     check("The app page has no errors", appErrors.length === 0, appErrors);
 
@@ -206,6 +300,36 @@ export async function runConfirmedOnlyBrowserChecks(): Promise<void> {
       "Overlays ignore legacy marker settings and interim message fields",
       legacyFinalText === "Legacy final",
       legacyFinalText,
+    );
+    const softClearState = await legacyOverlay.evaluate(async () => {
+      const send = (detail) => window.dispatchEvent(new CustomEvent("jimakuChan", { detail }));
+      send({ type: "interim", slot: 0, text: "First caption" });
+      send({ type: "clear", slots: [0], soft: true });
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      send({ type: "interim", slot: 0, text: "New caption" });
+      send({ type: "clear", slots: [0], soft: true });
+      await new Promise((resolve) => setTimeout(resolve, 320));
+      const line = document.getElementById("line0");
+      return {
+        text: line.textContent.trim(),
+        isEmpty: line.classList.contains("is-empty"),
+        fading: line.classList.contains("fade-out"),
+      };
+    });
+    check(
+      "An older soft-clear timeout does not erase a newer fading caption",
+      softClearState.text === "New caption" && !softClearState.isEmpty && softClearState.fading,
+      softClearState,
+    );
+    await legacyOverlay.waitForTimeout(80);
+    const clearedLine = await legacyOverlay.evaluate(() => {
+      const line = document.getElementById("line0");
+      return { text: line.textContent.trim(), isEmpty: line.classList.contains("is-empty") };
+    });
+    check(
+      "The current soft-clear timeout still clears the caption",
+      clearedLine.text === "" && clearedLine.isEmpty,
+      clearedLine,
     );
     check(
       "The standalone overlay page has no errors",
