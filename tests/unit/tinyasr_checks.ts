@@ -239,12 +239,12 @@ export async function runTinyAsrChecks(): Promise<void> {
   );
   assert.deepEqual(
     JSON.parse(JSON.stringify(savedStore.store.data.presets.gaming.settings)),
-    { shortPause: 875, timer: 4321, marker: "keep" },
+    { shortPause: 875, timer: 4321, marker: "keep", translationMethod: "tinytranslate" },
     "migration should preserve Gaming choices and remove obsolete caption settings",
   );
   assert.deepEqual(
     JSON.parse(JSON.stringify(savedStore.store.data.presets.custom1.settings)),
-    { shortPause: 625, timer: 8765 },
+    { shortPause: 625, timer: 8765, translationMethod: "tinytranslate" },
     "migration should preserve custom choices and remove obsolete caption settings",
   );
   assert.ok(
@@ -261,7 +261,7 @@ export async function runTinyAsrChecks(): Promise<void> {
   );
   assert.deepEqual(
     JSON.parse(JSON.stringify(savedStoreReloaded.store.data.presets.gaming.settings)),
-    { shortPause: 875, timer: 4321, marker: "keep" },
+    { shortPause: 875, timer: 4321, marker: "keep", translationMethod: "tinytranslate" },
     "reloading should preserve migrated Gaming settings",
   );
   const resetGaming = savedStoreReloaded.store.reset();
@@ -349,8 +349,8 @@ export async function runTinyAsrChecks(): Promise<void> {
   const migratedSnapshot = upgradedPresets.localStorage.getItem("jimakuChan_v2_presets");
   assert.equal(
     JSON.parse(migratedSnapshot).defaultsRev,
-    7,
-    "caption migration should advance the defaults revision",
+    9,
+    "preset migrations should advance the defaults revision",
   );
   const reloadedPresets = makePresetStore({ jimakuChan_v2_presets: migratedSnapshot });
   assert.deepEqual(
@@ -599,7 +599,7 @@ export async function runTinyAsrChecks(): Promise<void> {
       translator: {
         translateAll: async (text) => {
           translationInputs.push(text);
-          return [{ ok: true, slot: 0, text: "译文", via: "gas" }];
+          return [{ ok: true, slot: 0, text: "译文", via: "tinytranslate" }];
         },
       },
     },
@@ -766,13 +766,15 @@ export async function runTinyAsrChecks(): Promise<void> {
 
   const finalOnlyRecognizer = new TinyAsrRecognizer({ shortPause: 0 });
   const finalOnlyResults = [];
+  const finalOnlyReasons = [];
   const finalOnlyActivity = [];
   finalOnlyRecognizer.addEventListener("interim", (event) =>
     finalOnlyResults.push(["interim", event.detail.text]),
   );
-  finalOnlyRecognizer.addEventListener("final", (event) =>
-    finalOnlyResults.push(["final", event.detail.text]),
-  );
+  finalOnlyRecognizer.addEventListener("final", (event) => {
+    finalOnlyResults.push(["final", event.detail.text]);
+    finalOnlyReasons.push(event.detail.reason);
+  });
   finalOnlyRecognizer.addEventListener("activity", (event) =>
     finalOnlyActivity.push(event.detail.speaking),
   );
@@ -796,6 +798,7 @@ export async function runTinyAsrChecks(): Promise<void> {
     ],
     "TinyASR should expose the transcript as final after EOU confirms it",
   );
+  assert.deepEqual(finalOnlyReasons, ["eou"], "TinyASR should mark finals emitted at EOU");
 
   const spacedRecognizer = new TinyAsrRecognizer({ shortPause: 0 });
   const spacingFinals = [];
@@ -1105,7 +1108,7 @@ export async function runTinyAsrChecks(): Promise<void> {
   advanceTime(freshSettings.shortPause);
   assert.deepEqual(
     immediateFinals,
-    [{ text: "確認" }],
+    [{ text: "確認", reason: "eou" }],
     "high-confidence EOU should finalize immediately and cancel the fallback",
   );
 

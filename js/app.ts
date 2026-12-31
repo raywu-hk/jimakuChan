@@ -302,6 +302,8 @@
   // ======================================================================
   function displayConfig() {
     return {
+      recog: S.recog,
+      trans: S.trans,
       bgcolor: S.bgcolor,
       bgTransparent: S.bgTransparent,
       textAlign: S.textAlign,
@@ -614,7 +616,6 @@
 
   function queueInterimTranslation(text: string) {
     if (!text.trim() || text === interimTranslation.latestText) return;
-    interimTranslation.generation++;
     interimTranslation.latestText = text;
     interimTranslation.pendingText = text;
     void processInterimTranslation();
@@ -816,13 +817,25 @@
   }
   async function onFinal(text, detail: RecognitionEventDetail = {}, tinyAsr = false) {
     const seq = ++utteranceSeq;
-    cancelInterimTranslation();
-    const interimSlots = [1, 2, 3].filter((slot) => engine.shown[slot].interim);
-    if (interimSlots.length) clearLines(interimSlots, false);
     const correction = !!detail.replace;
     let replaced = applyReplace(tidy(text));
     if (tinyAsr) replaced = replaced.replace(/\.$/, "");
     const shown = filt(engine.filterRecog, replaced);
+    const activeInterim = engine.shown[0];
+    if (
+      detail.reason === "eou" &&
+      activeInterim.interim &&
+      activeInterim.text.replace(/\.$/, "") !== shown
+    ) {
+      const latestInterimText = interimTranslation.latestText;
+      cancelInterimTranslation();
+      clearLines([1, 2, 3], false);
+      if (latestInterimText) queueInterimTranslation(latestInterimText);
+      return;
+    }
+    cancelInterimTranslation();
+    const interimSlots = [1, 2, 3].filter((slot) => engine.shown[slot].interim);
+    if (interimSlots.length) clearLines(interimSlots, false);
     endWelcome();
     setSpeechActive(false);
     engine.lastFinal = shown;
@@ -855,18 +868,15 @@
       bad.length ? "err" : "on",
       bad.length
         ? bad[0].error || "error"
-        : results[0].via === "chrome"
-          ? "Chrome"
-          : results[0].via === "gas"
-            ? "GAS"
-            : t("pillTransIdle"),
+        : results[0].via === "tinytranslate"
+          ? "TinyTranslate"
+          : t("pillTransIdle"),
     );
     updateTransCount();
   }
   function updateTransCount() {
     const tr = engine.translator;
-    const n = tr.gasTotal != null && S.translationMethod === "gas" ? tr.gasTotal : tr.count;
-    $("#transCountLabel").textContent = n ? t("transCount", n) : "";
+    $("#transCountLabel").textContent = tr.count ? t("transCount", tr.count) : "";
   }
 
   function setRunning(on, keepTab = false) {
@@ -1302,42 +1312,49 @@
   }
 
   // ======================================================================
-  // 翻訳（Chrome API 状態・モデル DL）
+  // 翻訳モデル
   // ======================================================================
   let modelCheckGen = 0;
   async function refreshTranslatorUI() {
     const gen = ++modelCheckGen;
     const tr = engine.translator;
-    tr.method = S.translationMethod;
-    tr.gasKey = S.gasKey;
-    const ok = await tr.checkChrome();
-    const st = $("#chromeApiStatus");
-    st.textContent = ok ? t("chromeApiOk") : t("chromeApiNo");
-    st.className = "status " + (ok ? "ok" : "warn");
-    $("#rowGas").style.opacity = S.translationMethod === "gas" || !ok ? 1 : 0.6;
-    // モデル状態バッジ
+    const tinyTranslate = tr._tinyTranslate;
+    const st = $("#translationStatus");
+    const supported = !!tinyTranslate?.isSupported();
+    if (supported) {
+      st.textContent = t("tinyTranslateReady");
+      st.className = "status ok";
+      tinyTranslate.onProgress = (progress) => {
+        if (gen !== modelCheckGen) return;
+        const percent = progress.total
+          ? `${Math.min(100, Math.round((progress.loaded / progress.total) * 100))}%`
+          : "";
+        st.textContent = t("tinyTranslateProgress", progress.label, percent);
+        st.className = "status busy";
+      };
+    } else {
+      st.textContent = t("tinyTranslateUnavailable");
+      st.className = "status warn";
+    }
     let needDl = false;
     await Promise.all(
       S.trans.map(async (l, i) => {
         const b = $("#modelBadge" + i);
-        if (!l || l === "none" || S.translationMethod !== "chrome" || !ok) {
+        if (!l || l === "none") {
           b.hidden = true;
           return;
         }
-        const s = await tr.chromeModelStatus(S.recog, l);
-        if (gen !== modelCheckGen) return; // 古いチェック結果は捨てる
+        if (!supported || !tinyTranslate) {
+          b.hidden = false;
+          b.className = "badge err";
+          b.textContent = t("modelNo");
+          return;
+        }
+        const ready = tinyTranslate.isPairReady(S.recog, l);
         b.hidden = false;
-        const map = {
-          available: ["ok", t("modelReady")],
-          downloadable: ["warn", t("modelDl")],
-          downloading: ["warn", t("modelDling")],
-          unavailable: ["err", t("modelNo")],
-          unknown: ["", "?"],
-        };
-        const [cls, label] = map[s] || ["", s];
-        b.className = "badge " + cls;
-        b.textContent = label;
-        if (s === "downloadable") needDl = true;
+        b.className = "badge " + (ready ? "ok" : "warn");
+        b.textContent = ready ? t("modelReady") : t("tinyModelFirstUse");
+        if (!ready) needDl = true;
       }),
     );
     if (gen === modelCheckGen) $("#btnDownloadModels").hidden = !needDl;
@@ -1345,22 +1362,21 @@
   async function downloadModels() {
     const btn = $("#btnDownloadModels");
     btn.disabled = true;
-    const tr = engine.translator;
-    if (tr._chrome)
-      tr._chrome.onDownloadStatusChange = (s) => {
-        $("#chromeApiStatus").textContent = s.message || "";
-      };
-    for (const l of S.trans) {
-      if (l && l !== "none") {
-        try {
-          await tr.preloadChrome(S.recog, l);
-        } catch (e) {
-          console.warn(e);
+    try {
+      const tinyTranslate = engine.translator._tinyTranslate;
+      if (tinyTranslate?.isSupported()) {
+        for (const language of S.trans) {
+          if (language && language !== "none") await tinyTranslate.prepare(S.recog, language);
         }
       }
+    } catch (error) {
+      console.warn("[trans] TinyTranslate model download failed:", error);
+      $("#translationStatus").textContent = t("tinyTranslateDownloadFailed");
+      $("#translationStatus").className = "status err";
+    } finally {
+      btn.disabled = false;
+      void refreshTranslatorUI();
     }
-    btn.disabled = false;
-    void refreshTranslatorUI();
   }
 
   // ======================================================================
@@ -1683,7 +1699,7 @@
       void refreshLocalModelUI();
       refreshRecogModeUI();
     }
-    if (/^(recog$|trans\.|translationMethod|gasKey)/.test(path)) void refreshTranslatorUI();
+    if (/^(recog$|trans\.)/.test(path)) void refreshTranslatorUI();
     if (/^(recog$|trans\.|filterOn|extraBad|extraGood)/.test(path)) rebuildFiltersDebounced();
     if (/^trans\.(\d)/.test(path)) {
       const k = Number(RegExp.$1);

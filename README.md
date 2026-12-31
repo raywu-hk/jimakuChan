@@ -16,10 +16,10 @@ OBS 連携，音声認識，翻訳，字幕表示の設定については [docs/
 ## 📖 機能概要
 
 - Web Speech API による音声認識と，広東語向けのローカル TinyASR 認識
-- 最大 3 言語への翻訳，Chrome Translator API と GAS 翻訳
+- 最大 3 言語への TinyTranslate ローカル翻訳
 - 字幕の表示設定，プリセット，伏字フィルタ，棒読みちゃん連携
 - 専用の字幕オーバーレイ，OBS Browser Source と obs-websocket 連携
-- 途中の認識字幕と，利用可能な Chrome Translator による暫定訳を表示し，確定結果で置き換える
+- 途中の認識字幕と TinyTranslate による暫定訳を表示し，確定結果で置き換える
 
 ## 🏗️ システム構成
 
@@ -39,7 +39,7 @@ vite.config.ts      # Vite+ multi-page build
 
 - **フロントエンド**: HTML5, CSS3, TypeScript
 - **音声認識**: Web Speech API (webkitSpeechRecognition)
-- **翻訳API**: Google Apps Script経由のGoogle Translate API
+- **翻訳**: TinyTranslate WASM（端末内推論）
 - **音声出力**: WebSocket (棒読みちゃん連携)
 - **開発・ビルド**: Vite+ (`vp`) と Vite
 
@@ -63,11 +63,11 @@ http://localhost:4444/
 
 GitHub Pages は `.github/workflows/pages.yml` から `dist/` を配信します．リポジトリ設定の Pages source を `GitHub Actions` にしてください．
 
-### 3. 翻訳機能セットアップ
+### 3. 翻訳機能
 
-1. Google Apps Scriptで翻訳プロキシを作成
-2. スクリプトIDを「翻訳API設定」に入力
-3. 必要に応じて翻訳言語を設定
+1. 設定画面で Chrome 内蔵翻訳または TinyTranslate を選び，翻訳先を設定
+2. TinyTranslate は初回利用時に必要な言語モデルを取得します．「翻訳モデルをダウンロード」で先に準備することもできます
+3. TinyTranslate は字幕本文を端末内で翻訳します．モデル取得にはネット接続が必要です
 
 ### 4. 配信ソフトでの使用
 

@@ -16,20 +16,42 @@ export async function runPresetMigrationBrowserChecks(): Promise<void> {
     await page.waitForFunction(() => window.jimakuApp && window.jimakuApp.store);
     const initial = await page.evaluate(() => ({
       settings: window.jimakuApp.S,
+      translationMethodControls: document.querySelectorAll('[data-seg="translationMethod"]').length,
+      chromeStatus: document.getElementById("chromeApiStatus"),
+      hasChromeTranslator: "chromeTranslator" in window,
       controls: document.querySelectorAll(
         '[data-bind="interimLeft"], [data-bind="interimRight"], [data-bind="interimOpacity"], [data-bind="transLive"], [data-bind="transLiveGas"], [data-bind="transLiveInterval"]',
       ).length,
     }));
     check(
-      "fresh settings have no interim markers or live translation",
-      [
-        "transLive",
-        "transLiveGas",
-        "transLiveInterval",
-        "interimLeft",
-        "interimRight",
-        "interimOpacity",
-      ].every((key) => !(key in initial.settings)) && initial.controls === 0,
+      "fresh settings use TinyTranslate without a Chrome translation option",
+      initial.settings.translationMethod === "tinytranslate" &&
+        initial.translationMethodControls === 0 &&
+        initial.chromeStatus === null &&
+        !initial.hasChromeTranslator &&
+        [
+          "transLive",
+          "transLiveGas",
+          "transLiveInterval",
+          "interimLeft",
+          "interimRight",
+          "interimOpacity",
+        ].every((key) => !(key in initial.settings)) && initial.controls === 0,
+    );
+
+    await page.waitForFunction(
+      () =>
+        document.getElementById("translationStatus").textContent.includes("TinyTranslate") &&
+        !document.getElementById("btnDownloadModels").hidden,
+    );
+    const tinyTranslateControls = await page.evaluate(() => ({
+      status: document.getElementById("translationStatus").textContent,
+      buttonHidden: document.getElementById("btnDownloadModels").hidden,
+    }));
+    check(
+      "TinyTranslate selection shows local model preparation without starting a download",
+      tinyTranslateControls.status.includes("TinyTranslate") && !tinyTranslateControls.buttonHidden,
+      tinyTranslateControls,
     );
 
     await page.evaluate(() => {
@@ -38,6 +60,8 @@ export async function runPresetMigrationBrowserChecks(): Promise<void> {
       data.current = "default";
       data.presets.default.settings = Object.assign({}, window.jimakuApp.S, {
         timer: 4321,
+        translationMethod: "gas",
+        gasKey: "legacy-script-id",
         transLive: true,
         transLiveGas: true,
         transLiveInterval: 2000,
@@ -45,7 +69,12 @@ export async function runPresetMigrationBrowserChecks(): Promise<void> {
         interimRight: " >>",
         interimOpacity: 70,
       });
-      data.presets.custom1.settings = { timer: 1234, transLive: false, interimLeft: " << " };
+      data.presets.custom1.settings = {
+        timer: 1234,
+        translationMethod: "chrome",
+        transLive: false,
+        interimLeft: " << ",
+      };
       data.presets.older = {
         name: "Older",
         settings: { timer: 900 },
@@ -74,6 +103,9 @@ export async function runPresetMigrationBrowserChecks(): Promise<void> {
         current: data.current,
         selection: window.jimakuApp.store.currentId,
         currentHasObsolete: hasObsolete(window.jimakuApp.S),
+        translationMethod: data.presets.default.settings.translationMethod,
+        customTranslationMethod: data.presets.custom1.settings.translationMethod,
+        hasGasKey: Object.hasOwn(data.presets.default.settings, "gasKey"),
         timers: [
           data.presets.default.settings.timer,
           data.presets.custom1.settings.timer,
@@ -85,8 +117,11 @@ export async function runPresetMigrationBrowserChecks(): Promise<void> {
       };
     });
     check(
-      "revision 7 removes obsolete values from saved presets",
-      migrated.revision === 7 && migrated.noObsolete,
+      "revision 9 migrates every preset to TinyTranslate and removes obsolete values",
+      migrated.revision === 9 &&
+        migrated.translationMethod === "tinytranslate" &&
+        migrated.customTranslationMethod === "tinytranslate" &&
+        migrated.noObsolete,
       migrated,
     );
     check(
@@ -95,6 +130,13 @@ export async function runPresetMigrationBrowserChecks(): Promise<void> {
         migrated.selection === "default" &&
         JSON.stringify(migrated.timers) === JSON.stringify([4321, 1234, 900]) &&
         !migrated.currentHasObsolete,
+      migrated,
+    );
+    check(
+      "legacy GAS translation settings move to TinyTranslate and lose the deployment ID",
+      migrated.translationMethod === "tinytranslate" &&
+        migrated.customTranslationMethod === "tinytranslate" &&
+        !migrated.hasGasKey,
       migrated,
     );
 
@@ -133,7 +175,7 @@ export async function runPresetMigrationBrowserChecks(): Promise<void> {
     });
     check(
       "importing an older saved-profile export also removes obsolete values",
-      importedStore.revision === 7 &&
+      importedStore.revision === 9 &&
         importedStore.settings.timer === 2345 &&
         importedStore.noObsolete,
       importedStore,

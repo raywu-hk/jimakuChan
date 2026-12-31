@@ -31,6 +31,8 @@
   document.body.classList.toggle("preview", isPreview);
 
   const DEFAULT: OverlayConfig = {
+    recog: "ja",
+    trans: ["none", "none", "none"],
     bgcolor: "#00ff00",
     bgTransparent: false,
     strokeMode: "round",
@@ -101,6 +103,9 @@
   function isOverlayConfig(value: unknown): value is Partial<OverlayConfig> {
     if (!isRecord(value)) return false;
     return (
+      (!("recog" in value) || typeof value.recog === "string") &&
+      (!("trans" in value) ||
+        (Array.isArray(value.trans) && value.trans.every((lang) => typeof lang === "string"))) &&
       (!("bgcolor" in value) || typeof value.bgcolor === "string") &&
       (!("bgTransparent" in value) || typeof value.bgTransparent === "boolean") &&
       (!("strokeMode" in value) || typeof value.strokeMode === "string") &&
@@ -148,6 +153,10 @@
       Object.assign({}, DEFAULT.lines[i], l || {}),
     );
     while (cfg.lines.length < 4) cfg.lines.push(Object.assign({}, DEFAULT.lines[cfg.lines.length]));
+    lines.forEach((line, i) => {
+      const lang = i === 0 ? cfg.recog : cfg.trans?.[i - 1];
+      line.lang = lang && lang !== "none" ? lang : "";
+    });
 
     applyBackground();
     stage.dataset.valign = cfg.vAlign;

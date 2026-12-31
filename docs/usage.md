@@ -22,6 +22,7 @@ js/app.ts         設定画面ロジック（設定 ⇄ DOM，エンジン制御
 js/overlay.ts     表示ページ（BroadcastChannel / DOM イベント / postMessage で受信）
 js/*.ts           TypeScript modules for audio, recognition, translation, OBS, presets, and i18n
 js/tinyasr_worker.ts  TinyASR WASM worker（local inference; microphone audio stays in-browser）
+js/tinytranslate_worker.ts  TinyTranslate WASM worker（local inference; caption text stays in-browser）
 js/globals.d.ts   Browser API and cross-module contracts
 css/font.css      同梱フォント定義
 tests/            Vite+ unit and browser tests
@@ -64,13 +65,22 @@ Chrome(index.html)  ── 音声認識 ──▶ interim {type:'interim'} ─�
 - 「クラウド（Google）」は Chrome の Web Speech API を使う．この API では，クラウドを選んでも Chrome がローカルモデルを選ぶ場合がある．サイトから Chrome の設定で取得したすべてのモデルを検出することもできない．
 - クラウドを選んでいるのに認識結果が返らない場合は，「基本」タブの「認識モデル」にある削除手順を確認し，Chrome のローカル音声モデルを削除して Chrome を再起動する．このアプリから Google の認識先を強制することはできない．
 
+## 翻訳
+
+- 翻訳は TinyTranslate のみを使う．Chrome の組み込み翻訳には依存しない．
+- TinyTranslate は WASM で端末内推論を行う．初回は選んだ言語ペアに必要なモデルパックを `raw.githubusercontent.com` から取得し，Cache Storage に保存する．設定の「翻訳モデルをダウンロード」で先に準備できる．モデル取得にネット接続は必要だが，字幕本文は翻訳サービスへ送らない．
+- 現在の翻訳先にある中国語地域コード（`zh-CN`／`zh-TW`／`zh-HK`）は TinyTranslate の `zh` モデルを使う．広東語 `yue-Hant-HK` は `yue` モデルを使う．
+- 旧設定の `translationMethod: "gas"` または `"chrome"` は TinyTranslate に移行し，保存済み GAS デプロイ ID は読み込み時に削除する．すべての保存済みプリセットを TinyTranslate に移行する．
+- 途中翻訳も TinyTranslate を使い，最大 1 秒に 1 回，最新の認識文を翻訳する．
+- TinyTranslate の WASM／モデルの出所，固定 revision，ライセンスは [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) を参照．
+
 ## Twitch Stream プリセット
 
 新規プロファイルでは Twitch Stream が選択される．Gaming プリセットと保存済みプロファイルは変更しない．見た目は暗い紫色のボックス，中央寄せ，下寄せの lower-third で，ゲーム HUD と重なる場合は設定で位置を調整する．
 
 - **Sentence break (`shortPause`) は 1000 ms**．Web Speech は途中結果が 1 秒変わらないときに文を区切る．TinyASR は高信頼 EOU（`p > 0.5`）で即時確定し，この値は EOU がない場合の予備待機だけに使う．
 - **Clear after (`timer`) は 5000 ms**．確定した認識字幕と翻訳字幕をそれぞれ約 5 秒表示してから消す．長い訳文には短いことがあるため，利用者が調整できる．DCMP の放送字幕ガイドは約 1.33〜6 秒を示すが，これはゲーム overlay 専用の基準ではない（[DCMP Captioning Key](https://dcmp.org/learn/597-captioning-key---text)）．
-- 途中の認識字幕は音声認識の更新に合わせて表示し，確定結果で置き換える．途中翻訳は利用可能な Chrome Translator だけを使い，最大 1 秒に 1 回，最新の認識文を翻訳する．途中翻訳では GAS を呼ばない．確定後の翻訳は選択中の翻訳方式を使う．
+- 途中の認識字幕は音声認識の更新に合わせて表示し，確定結果で置き換える．途中翻訳は TinyTranslate を使い，最大 1 秒に 1 回，最新の認識文を翻訳する．
 - 1000 ms の pause は対話システムで使われる 0.5〜1 秒の baseline の上端で，文中の pause による早すぎる区切りを抑える側の初期値である（[SRI end-of-utterance study](https://www.sri.com/wp-content/uploads/2021/12/is_the_speaker_done_yet.pdf)）．Twitch 固有の普遍的な最適値ではない．実際の話速，言語，配信画面に合わせて値を調整する．
 
 ## 入力の音声処理・声量反応・ミュート（すべて既定オフ）
@@ -107,7 +117,7 @@ position:absolute; inset:0; -webkit-text-stroke: calc(縁 * 2) 色; z-index:-1 }
 
 - Web Speech と TinyASR は，更新された認識途中のテキストを `interim` イベントでアプリへ渡す．TinyASR の発話中状態は別の `activity` イベントでも通知する．
 - 途中の認識字幕は provisional として表示する．確定結果で認識字幕を置き換え，確定翻訳は選択中の翻訳方式で表示する．
-- 途中翻訳は Chrome Translator が利用できる場合だけ行い，最大 1 秒に 1 回，最新の認識文だけを処理する．GAS は途中翻訳に使わないため，途中結果で GAS の利用回数は増えない．
+- 途中翻訳も TinyTranslate を使い，最大 1 秒に 1 回，最新の認識文だけを処理する．
 - `<<`／`>>` の途中マーカーと設定は削除した．既存プロフィールや URL に値が残っても表示には使わない．Settings revision 6 removes old marker and live-translation values.
 - テスト：リポジトリ直下で `npm test`（ブラウザーの認識イベントと翻訳はモック）
 
@@ -121,7 +131,7 @@ position:absolute; inset:0; -webkit-text-stroke: calc(縁 * 2) 色; z-index:-1 }
 
 | 日付       | 内容                                                                                                                                                             |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2026-12-31 | 途中の認識字幕を復帰し，Chrome Translator で最新の途中訳を最大 1 秒に 1 回表示．GAS は途中翻訳に使わない                                                       |
+| 2026-12-31 | TinyTranslate を唯一の翻訳方式にし，Chrome Translator と GAS を削除（保存済み方式は移行）．途中翻訳も TinyTranslate で最大 1 秒に 1 回表示                        |
 | 2026-12-30 | Twitch Stream プリセットを追加．新規既定，1000 ms 区切り fallback，5000 ms 表示時間，紫系 lower-third                                                            |
 | 2026-12-30 | 字幕と翻訳を確定結果だけに変更．途中マーカーと逐次翻訳表示を削除                                                                                                 |
 | 2026-11-28 | 逐次翻訳：確定訳の最低表示時間（1〜3 秒）／途中の訳の末尾 2 語を出さない／Google 翻訳 (GAS) では既定オフ・オンにするときに回数制限の注意・更新は 2 秒に 1 回まで |
@@ -136,7 +146,7 @@ position:absolute; inset:0; -webkit-text-stroke: calc(縁 * 2) 色; z-index:-1 }
 
 - Node.js `22.18` 以上と npm が必要．リポジトリ直下で `npm install` の後に `npm run dev` を実行する．`http://localhost:4444/` はアプリを直接表示する．
 - `npm run build` は `dist/` に本番用ファイルを生成し，`npm run preview` はビルド結果を配信する．`npm run test:fast` はブラウザーを起動しない速いフィードバックを実行し，`npm test` は TinyASR とブラウザーの全確認を実行する．
-- `file://` ではなく Vite のローカルサーバーから開く．TypeScript module entry と TinyASR worker は Vite が処理する．初回のブラウザーテスト前に `npm run test:install` を実行する．
+- `file://` ではなく Vite のローカルサーバーから開く．TypeScript module entry と TinyASR／TinyTranslate workers は Vite が処理する．初回のブラウザーテスト前に `npm run test:install` を実行する．
 - 紹介動画：`node tools/promo_video/build.ts`（`tools/promo_video/build/jimakuChan_intro.mp4`）
 
 ## 開発者

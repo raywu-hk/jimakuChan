@@ -1,4 +1,43 @@
 declare global {
+  type TranslationMethod = "tinytranslate";
+  type TranslationVia = "none" | "same" | "tinytranslate";
+
+  type TinyTranslateWorkerRequest =
+    | { type: "init" }
+    | {
+        type: "prepare";
+        requestId: number;
+        sourceLanguage: string;
+        targetLanguage: string;
+      }
+    | {
+        type: "translate";
+        requestId: number;
+        sourceLanguage: string;
+        targetLanguage: string;
+        text: string;
+      };
+
+  type TinyTranslateWorkerResponse =
+    | { type: "ready" }
+    | { type: "progress"; requestId: number; label: string; loaded: number; total: number }
+    | { type: "prepared"; requestId: number }
+    | { type: "translated"; requestId: number; text: string }
+    | { type: "error"; requestId: number | null; message: string };
+
+  interface TinyTranslateProgress {
+    label: string;
+    loaded: number;
+    total: number;
+  }
+
+  interface TinyTranslateApi {
+    onProgress: ((progress: TinyTranslateProgress) => void) | null;
+    isSupported(): boolean;
+    isPairReady(source: string, target: string): boolean;
+    prepare(source: string, target: string): Promise<void>;
+    translate(text: string, source: string, target: string): Promise<string>;
+  }
   interface CaptionLineSettings {
     font: string;
     size: number;
@@ -20,8 +59,7 @@ declare global {
     wordBoost: string;
     wordBoostStrength: number;
     trans: string[];
-    translationMethod: string;
-    gasKey: string;
+    translationMethod: TranslationMethod;
     theme: string;
     anim: string;
     boxColor: string;
@@ -86,64 +124,23 @@ declare global {
     [key: string]: string | boolean | number | undefined;
   }
 
-  interface ChromeDownloadStatus {
-    status: string;
-    sourceLang: string;
-    targetLang: string;
-    progress?: number;
-    message?: string;
-  }
-
-  interface TranslationLanguagePair {
-    sourceLanguage: string;
-    targetLanguage: string;
-    monitor?: (monitor: TranslationMonitor) => void;
-  }
-
-  interface TranslationMonitor extends EventTarget {
-    addEventListener(
-      type: "downloadprogress",
-      callback: (event: Event & { loaded: number }) => void,
-      options?: boolean | AddEventListenerOptions,
-    ): void;
-  }
-
-  interface ChromeTranslationSession {
-    translate(text: string): Promise<string>;
-    destroy(): Promise<void>;
-  }
-
-  interface ChromeTranslatorApi {
-    isAvailable: boolean;
-    onDownloadStatusChange: ((status: ChromeDownloadStatus) => void) | null;
-    normalizeLanguageCode(code: string): string;
-    resolveChromeLanguagePair(source: string, target: string): Promise<TranslationLanguagePair>;
-    translate(text: string, source: string, target: string): Promise<string>;
-    preloadLanguagePack(source: string, target: string): Promise<boolean>;
-    checkAvailability(): Promise<boolean>;
-    cleanup(): Promise<void>;
-    getModelSize(source: string, target: string): number;
+  interface Window {
+    tinyTranslate: TinyTranslateApi;
   }
 
   interface TranslatorApi {
-    method: string;
-    gasKey: string;
     count: number;
-    gasTotal: number | null;
     onStatus: (text: string, level: string) => void;
-    _chrome: ChromeTranslatorApi | null;
-    checkChrome(): Promise<boolean>;
+    _tinyTranslate: TinyTranslateApi | null;
     translateLive(text: string, source: string, targets: string[]): Promise<TranslationResult[]>;
     translateAll(text: string, source: string, targets: string[]): Promise<TranslationResult[]>;
-    chromeModelStatus(source: string, target: string): Promise<string>;
-    preloadChrome(source: string, target: string): Promise<boolean>;
   }
 
   interface TranslationResult {
     lang: string;
     text: string;
     ok: boolean;
-    via: string;
+    via: TranslationVia;
     error?: string;
     slot?: number;
   }
@@ -324,21 +321,9 @@ declare global {
     install?(options: { langs: string[]; processLocally: true }): Promise<boolean>;
   }
 
-  interface TranslatorApiConstructor {
-    availability(options: TranslationLanguagePair): Promise<RecognitionModelStatus>;
-    create(options: TranslationLanguagePair): Promise<ChromeTranslationSession>;
-  }
-
-  interface LanguageDetectorSession {
-    detect(text: string): Promise<{ detectedLanguage: string; confidence: number }[]>;
-    destroy(): Promise<void>;
-  }
-
-  interface LanguageDetectorConstructor {
-    create(): Promise<LanguageDetectorSession>;
-  }
-
   interface OverlayConfig {
+    recog?: string;
+    trans?: string[];
     bgcolor: string;
     bgTransparent: boolean;
     strokeMode: string;
@@ -433,7 +418,6 @@ declare global {
     JimakuTranslator: new () => TranslatorApi;
     ObsClient: (new () => ObsClientApi) & { sha256b64(value: string): Promise<string> };
     BouyomiChanClient: new () => { talk(text: string): void };
-    chromeTranslator: ChromeTranslatorApi;
     queryLocalFonts?: () => Promise<{ family: string }[]>;
     gc?: () => void;
     jimakuApp: unknown;
@@ -446,8 +430,6 @@ declare global {
     SpeechRecognition?: SpeechRecognitionConstructor;
     webkitSpeechRecognition?: SpeechRecognitionConstructor;
     webkitAudioContext?: typeof AudioContext;
-    Translator?: TranslatorApiConstructor;
-    LanguageDetector?: LanguageDetectorConstructor;
   }
 
   interface MediaTrackConstraints {
@@ -461,8 +443,6 @@ declare global {
     systemAudio?: "include" | "exclude";
   }
 
-  const Translator: TranslatorApiConstructor;
-  const LanguageDetector: LanguageDetectorConstructor;
   const SpeechRecognitionPhrase: new (phrase: string, boost: number) => SpeechRecognitionPhraseLike;
 }
 export {};

@@ -410,7 +410,7 @@
             this._clearPauseTimer();
             if (text) {
               this._pendingFinalReplay = text;
-              this._emitPunctuatedFinals(text, true);
+              this._emitPunctuatedFinals(text, true, { reason: "eou" });
             }
             this._committedText = this._partialText = "";
           }

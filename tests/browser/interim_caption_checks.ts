@@ -37,11 +37,19 @@ export async function runInterimCaptionBrowserChecks(): Promise<void> {
     const previewWelcome = await overlay.evaluate(() =>
       [0, 1].map((i) => document.getElementById("line" + i).textContent.trim()),
     );
+    const translatedLineLanguage = await overlay.evaluate(
+      () => document.getElementById("line1").lang,
+    );
     check(
       "Preview shows sample speech and translation instead of welcome branding",
       previewWelcome[0] === "字幕の見た目をここで確認できます。" &&
         previewWelcome[1] === "翻訳字幕はこの行に表示されます。",
       previewWelcome,
+    );
+    check(
+      "Translated subtitle lines expose their target language",
+      translatedLineLanguage === "en",
+      translatedLineLanguage,
     );
     await appPage.getByRole("button", { name: "English" }).click();
     await overlay.waitForFunction(
@@ -70,7 +78,7 @@ export async function runInterimCaptionBrowserChecks(): Promise<void> {
         shortPause: 0,
         timer: 0,
         trans: ["en", "none", "none"],
-        translationMethod: "chrome",
+        translationMethod: "tinytranslate",
       });
       window.jimakuApp.store.update(settings);
       const translator = window.jimakuApp.engine.translator;
@@ -79,7 +87,7 @@ export async function runInterimCaptionBrowserChecks(): Promise<void> {
         window.__translationCalls.push({ kind: "interim", text });
         return targets.flatMap((lang, slot) =>
           lang && lang !== "none"
-            ? [{ slot, lang, text: `[${lang}] ${text}`, ok: true, via: "chrome" }]
+            ? [{ slot, lang, text: `[${lang}] ${text}`, ok: true, via: "tinytranslate" }]
             : [],
         );
       };
@@ -87,7 +95,7 @@ export async function runInterimCaptionBrowserChecks(): Promise<void> {
         window.__translationCalls.push({ kind: "final", text });
         return targets.flatMap((lang, slot) =>
           lang && lang !== "none"
-            ? [{ slot, lang, text: `[${lang}] ${text}`, ok: true, via: "chrome" }]
+            ? [{ slot, lang, text: `[${lang}] ${text}`, ok: true, via: "tinytranslate" }]
             : [],
         );
       };
@@ -111,14 +119,14 @@ export async function runInterimCaptionBrowserChecks(): Promise<void> {
     const finalText = "Confirmed speech replaces the interim sentence";
     await appPage.evaluate(() => document.getElementById("btnStart").click());
     await appPage.waitForTimeout(700);
-    const sendResult = (type, text) =>
+    const sendResult = (type, text, detail = {}) =>
       appPage.evaluate(
-        ({ type, text }) => {
+        ({ type, text, detail }) => {
           window.jimakuApp.engine.recognizer.dispatchEvent(
-            new CustomEvent(type, { detail: { text } }),
+            new CustomEvent(type, { detail: { text, ...detail } }),
           );
         },
-        { type, text },
+        { type, text, detail },
       );
     await sendResult("interim", interimText);
     await overlay.waitForFunction(
@@ -174,8 +182,10 @@ export async function runInterimCaptionBrowserChecks(): Promise<void> {
       translationCalls,
     );
 
-    const oldInterimText = "An older interim translation should be discarded";
+    const earlierInterimText = "An earlier interim translation should remain visible";
     const latestInterimText = "The latest interim translation should display";
+    const staleInterimText = "An interim translation from the previous sentence";
+    const confirmedText = "This confirmed translation must remain displayed";
     await appPage.evaluate(() => {
       const translator = window.jimakuApp.engine.translator;
       window.__liveTranslationTexts = [];
@@ -183,24 +193,47 @@ export async function runInterimCaptionBrowserChecks(): Promise<void> {
         window.__liveTranslationTexts.push(text);
         const results = targets.flatMap((lang, slot) =>
           lang && lang !== "none"
-            ? [{ slot, lang, text: `[${lang}] ${text}`, ok: true, via: "chrome" }]
+            ? [{ slot, lang, text: `[${lang}] ${text}`, ok: true, via: "tinytranslate" }]
             : [],
         );
-        if (text === "An older interim translation should be discarded") {
+        if (text === "An earlier interim translation should remain visible") {
           return new Promise((resolve) => {
             window.__releaseOldInterimTranslation = () => resolve(results);
+          });
+        }
+        if (text === "The latest interim translation should display") {
+          return new Promise((resolve) => {
+            window.__releaseLatestInterimTranslation = () => resolve(results);
+          });
+        }
+        if (text === "An interim translation from the previous sentence") {
+          return new Promise((resolve) => {
+            window.__releasePreviousInterimTranslation = () => resolve(results);
           });
         }
         return Promise.resolve(results);
       };
     });
-    await sendResult("interim", oldInterimText);
+    await sendResult("interim", earlierInterimText);
     await appPage.waitForFunction(() => window.__liveTranslationTexts.length === 1);
     await sendResult("interim", latestInterimText);
     await appPage.evaluate(() => window.__releaseOldInterimTranslation());
-    await appPage.waitForFunction(() => window.__liveTranslationTexts.length === 2, undefined, {
-      timeout: 5000,
-    });
+    await appPage.waitForFunction(
+      () => typeof window.__releaseLatestInterimTranslation === "function",
+      undefined,
+      { timeout: 5000 },
+    );
+    await overlay.waitForFunction(
+      (text) => document.getElementById("line1").textContent.trim() === `[en] ${text}`,
+      earlierInterimText,
+      { timeout: 5000 },
+    );
+    check(
+      "An available interim translation stays visible while the latest one is pending",
+      (await overlay.evaluate(() => document.getElementById("line1").textContent.trim())) ===
+        `[en] ${earlierInterimText}`,
+    );
+    await appPage.evaluate(() => window.__releaseLatestInterimTranslation());
     await overlay.waitForFunction(
       (text) => document.getElementById("line1").textContent.trim() === `[en] ${text}`,
       latestInterimText,
@@ -210,10 +243,98 @@ export async function runInterimCaptionBrowserChecks(): Promise<void> {
     );
     const liveTranslationTexts = await appPage.evaluate(() => window.__liveTranslationTexts);
     check(
-      "A newer interim speech update replaces a delayed older interim translation",
-      liveTranslationTexts.join("|") === `${oldInterimText}|${latestInterimText}` &&
+      "The latest interim translation replaces the earlier available translation",
+      liveTranslationTexts.join("|") === `${earlierInterimText}|${latestInterimText}` &&
         liveCaption === `[en] ${latestInterimText}`,
       { liveTranslationTexts, liveCaption },
+    );
+
+    await sendResult("interim", staleInterimText);
+    await appPage.waitForFunction(() => window.__liveTranslationTexts.length === 3, undefined, {
+      timeout: 5000,
+    });
+    await sendResult("final", confirmedText);
+    await overlay.waitForFunction(
+      (text) =>
+        document.getElementById("line0").textContent.trim() === text &&
+        document.getElementById("line1").textContent.trim() === `[en] ${text}`,
+      confirmedText,
+    );
+    await appPage.evaluate(() => window.__releasePreviousInterimTranslation());
+    await appPage.waitForTimeout(100);
+    const confirmedTranslation = await overlay.evaluate(() =>
+      document.getElementById("line1").textContent.trim(),
+    );
+    check(
+      "An in-flight interim translation cannot overwrite a confirmed caption",
+      confirmedTranslation === `[en] ${confirmedText}`,
+      confirmedTranslation,
+    );
+
+    const previousEouInterim = "The previous sentence interim must be dropped";
+    const currentSentenceInterim = "The new sentence interim must stay visible";
+    await appPage.evaluate(() => {
+      const translator = window.jimakuApp.engine.translator;
+      window.__eouTranslationTexts = [];
+      window.__eouFinalTexts = [];
+      translator.translateLive = (text, _source, targets) => {
+        window.__eouTranslationTexts.push(text);
+        const results = targets.flatMap((lang, slot) =>
+          lang && lang !== "none"
+            ? [{ slot, lang, text: `[${lang}] ${text}`, ok: true, via: "tinytranslate" }]
+            : [],
+        );
+        if (text === "The previous sentence interim must be dropped") {
+          return new Promise((resolve) => {
+            window.__releasePreviousEouTranslation = () => resolve(results);
+          });
+        }
+        return Promise.resolve(results);
+      };
+      translator.translateAll = (text, _source, targets) => {
+        window.__eouFinalTexts.push(text);
+        return Promise.resolve(
+          targets.flatMap((lang, slot) =>
+            lang && lang !== "none"
+              ? [{ slot, lang, text: `[${lang}] ${text}`, ok: true, via: "tinytranslate" }]
+              : [],
+          ),
+        );
+      };
+    });
+    await sendResult("interim", previousEouInterim);
+    await appPage.waitForFunction(() => window.__eouTranslationTexts.length === 1);
+    await sendResult("interim", currentSentenceInterim);
+    await overlay.waitForFunction(
+      (text) =>
+        document.getElementById("line0").textContent.trim() === text &&
+        document.getElementById("line0").classList.contains("is-interim"),
+      currentSentenceInterim,
+    );
+    await sendResult("final", previousEouInterim, { reason: "eou" });
+    await appPage.evaluate(() => window.__releasePreviousEouTranslation());
+    await appPage.waitForFunction(() => window.__eouTranslationTexts.length === 2);
+    await overlay.waitForFunction(
+      (text) => document.getElementById("line1").textContent.trim() === `[en] ${text}`,
+      currentSentenceInterim,
+    );
+    const eouBoundaryState = await overlay.evaluate(() => ({
+      source: document.getElementById("line0").textContent.trim(),
+      sourceInterim: document.getElementById("line0").classList.contains("is-interim"),
+      translation: document.getElementById("line1").textContent.trim(),
+    }));
+    const eouBoundaryCalls = await appPage.evaluate(() => ({
+      interim: window.__eouTranslationTexts,
+      final: window.__eouFinalTexts,
+    }));
+    check(
+      "An older EOU and interim update cannot replace a newer TinyASR sentence",
+      eouBoundaryState.source === currentSentenceInterim &&
+        eouBoundaryState.sourceInterim &&
+        eouBoundaryState.translation === `[en] ${currentSentenceInterim}` &&
+        eouBoundaryCalls.interim.join("|") === `${previousEouInterim}|${currentSentenceInterim}` &&
+        eouBoundaryCalls.final.length === 0,
+      { eouBoundaryState, eouBoundaryCalls },
     );
 
     const pendingFinalText = "An older final should not overwrite new speech";
@@ -228,7 +349,7 @@ export async function runInterimCaptionBrowserChecks(): Promise<void> {
               resolve(
                 targets.flatMap((lang, slot) =>
                   lang && lang !== "none"
-                    ? [{ slot, lang, text: `[${lang}] ${text}`, ok: true, via: "chrome" }]
+                    ? [{ slot, lang, text: `[${lang}] ${text}`, ok: true, via: "tinytranslate" }]
                     : [],
                 ),
               );

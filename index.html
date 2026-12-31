@@ -374,37 +374,19 @@
             </div>
           </div>
           <div class="row" style="margin-top: 8px">
-            <label data-i18n="lTransMethod">翻訳方法</label>
-            <div class="seg pinky" data-seg="translationMethod">
-              <button data-val="chrome" data-i18n="methodChrome">Chrome内蔵（高速・無料）</button
-              ><button data-val="gas" data-i18n="methodGas">Google翻訳 (GAS)</button>
-            </div>
-            <span class="status" id="chromeApiStatus"></span>
+            <span
+              class="status"
+              id="translationStatus"
+              role="status"
+              aria-live="polite"
+              aria-atomic="true"
+            ></span>
             <button class="btn mini" id="btnDownloadModels" hidden data-i18n="btnDlModels">
               翻訳モデルをダウンロード
             </button>
           </div>
-          <div class="row" id="rowGas">
-            <label data-i18n="lGasKey">GAS キー</label>
-            <input
-              type="text"
-              data-bind="gasKey"
-              class="grow"
-              data-i18n-ph="phGasKey"
-              placeholder="Google Apps Script のデプロイ ID"
-            />
-            <a
-              target="_blank"
-              href="http://www.sayonari.com/trans_asr/index_asr.html"
-              class="hint"
-              data-i18n="gasHow"
-              >[作成方法]</a
-            >
-          </div>
-          <p class="help" id="chromeApiHelp" data-i18n="chromeApiHelp">
-            Chrome 138 以降なら，PC
-            内で動く高速翻訳が使えます（言語ごとに初回だけモデルのダウンロードが必要）．それ以外のブラウザや言語では
-            GAS キーを使った Google 翻訳になります．
+          <p class="help" id="translationHelp" data-i18n="translationHelp">
+            TinyTranslate はこの端末内で翻訳し、言語モデルを初回に取得します。字幕本文は外部サービスへ送りません。
           </p>
         </div>
       </section>
@@ -782,7 +764,7 @@
           <div class="card">
             <h3><span class="em">💾</span><span data-i18n="hSave">設定ファイル</span></h3>
             <p class="help" data-i18n="saveHelp">
-              全プリセット（GAS キー・OBS 設定を含む）を 1 つの JSON ファイルに保存／読込します．別
+              全プリセットと OBS 設定を 1 つの JSON ファイルに保存／読込します．別
               PC や起動ファイル用プロファイルへの引っ越しに．
             </p>
             <div class="row">

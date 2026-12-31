@@ -69,8 +69,7 @@
       (!("wordBoostStrength" in value) || typeof value.wordBoostStrength === "number") &&
       (!("trans" in value) ||
         (Array.isArray(value.trans) && value.trans.every((item) => typeof item === "string"))) &&
-      (!("translationMethod" in value) || typeof value.translationMethod === "string") &&
-      (!("gasKey" in value) || typeof value.gasKey === "string") &&
+      (!("translationMethod" in value) || value.translationMethod === "tinytranslate") &&
       (!("theme" in value) || typeof value.theme === "string") &&
       (!("anim" in value) || typeof value.anim === "string") &&
       (!("boxColor" in value) || typeof value.boxColor === "string") &&
@@ -103,6 +102,11 @@
   function parseAppSettings(value: unknown): Partial<AppSettings> | null {
     if (!isRecord(value)) return null;
     const normalized: Record<string, unknown> = { ...value };
+    if ("translationMethod" in value) {
+      if (typeof value.translationMethod !== "string") return null;
+      normalized.translationMethod = "tinytranslate";
+    }
+    delete normalized.gasKey;
     if ("lines" in value) {
       if (!Array.isArray(value.lines)) return null;
       const lines: CaptionLineSettings[] = [];
@@ -150,8 +154,7 @@
     wordBoostStrength: 5,
     // 翻訳
     trans: ["en", "none", "none"],
-    translationMethod: "chrome",
-    gasKey: "",
+    translationMethod: "tinytranslate",
     // 見た目
     theme: "outline",
     anim: "none",
@@ -499,8 +502,7 @@
       wordBoost: text(s.word_boost_phrases, ""),
       wordBoostStrength: Math.min(10, num(s.word_boost_strength, 5)),
       trans: [text(s.trans, "none"), text(s.trans2, "none"), text(s.trans3, "none")],
-      translationMethod: text(s.translation_method, "chrome"),
-      gasKey: text(s.gas_key, ""),
+      translationMethod: "tinytranslate",
       lines,
       bgcolor: text(s.bgcolor, "#00ff00"),
       textAlign: text(s.textAlign, "center"),
@@ -578,6 +580,15 @@
     }
     d.defaultsRev = 7;
   }
+  function migrateTranslationMethod(d: PresetData) {
+    if (d.defaultsRev >= 9) return;
+    for (const preset of Object.values(d.presets)) {
+      if (!preset.settings || typeof preset.settings !== "object" || Array.isArray(preset.settings))
+        preset.settings = {};
+      preset.settings.translationMethod = "tinytranslate";
+    }
+    d.defaultsRev = 9;
+  }
 
   // ---- ストア -----------------------------------------------------------
   type LegacyPresetData = {
@@ -644,6 +655,7 @@
       migrateRecognitionFontDefault(d, presetIds);
       migrateConfirmedCaptionSettings(d);
       migrateCaptionSpacingDefault(d, presetIds);
+      migrateTranslationMethod(d);
       migrateRecogInData(d);
       this.data = d;
       this.save();
@@ -785,6 +797,7 @@
       migrateRecognitionFontDefault(this.data, importedPresetIds);
       migrateConfirmedCaptionSettings(this.data);
       migrateCaptionSpacingDefault(this.data, importedPresetIds);
+      migrateTranslationMethod(this.data);
       migrateRecogInData(this.data);
       this.save();
       return this.get(this.data.current);

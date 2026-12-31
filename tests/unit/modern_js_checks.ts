@@ -72,35 +72,11 @@ export async function runModernJsChecks(): Promise<void> {
   cloned.lines[0].size = 30;
   assert.equal(original.lines[0].size, 25, "preset clones should not share nested objects");
 
-  const expectedSignal = { timeout: true };
-  let timeoutMs = 0;
-  let fetchSignal = null;
-  const translatorContext = {
-    window: {},
-    AbortController: class {
-      constructor() {
-        this.signal = {};
-      }
-      abort() {}
-    },
-    AbortSignal: {
-      timeout: (ms) => {
-        timeoutMs = ms;
-        return expectedSignal;
-      },
-    },
-    fetch: async (_url, options) => {
-      fetchSignal = options.signal;
-      return { ok: true, text: async () => "translated" };
-    },
-    setTimeout: () => 1,
-    clearTimeout() {},
-  };
-  vm.runInNewContext(translatorSource, translatorContext);
-  const translator = new translatorContext.window.JimakuTranslator();
-  assert.equal(await translator._gas("hello", "en", "ja"), "translated");
-  assert.equal(timeoutMs, 12000);
-  assert.equal(fetchSignal, expectedSignal);
+  assert.doesNotMatch(
+    translatorSource,
+    /script\.google\.com|Google Apps Script|gasKey|_gas\(/i,
+    "the translation engine should not retain GAS requests or settings",
+  );
 
   function trustedTypesContainer(rejectInnerHTML = true) {
     let children = [{}];
