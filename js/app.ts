@@ -1400,6 +1400,7 @@
     const a = await window.JimakuRecognizer.localAvailability(S.recog);
     if (gen !== localModelCheckGen) return;
     const present = a === "available" || a === "downloading";
+    const cloudMayUseLocal = a !== "unavailable" && a !== "unknown";
     if (local) {
       const map = {
         available: ["ok", t("localOk")],
@@ -1411,15 +1412,18 @@
       const [cls, label] = map[a] || ["", a];
       el.className = "status " + cls;
       el.textContent = label;
-    } else {
+    } else if (cloudMayUseLocal) {
       el.className = "status warn";
-      el.textContent = present ? t("localCloudWarn") : "";
+      el.textContent = t("localCloudWarn");
+    } else {
+      el.className = "status";
+      el.textContent = "";
     }
     btn.textContent = t("btnInstallLocal");
     btn.disabled = false;
     btn.hidden = !local || a !== "downloadable";
-    delGuide.hidden = !present;
-    if (!present) delGuide.open = false;
+    delGuide.hidden = local ? !present : !cloudMayUseLocal;
+    if (delGuide.hidden) delGuide.open = false;
     let needEn = local && a === "available" && !/^en/i.test(S.recog);
     if (needEn) needEn = (await window.JimakuRecognizer.localAvailability("en-US")) !== "available";
     if (gen !== localModelCheckGen) return;

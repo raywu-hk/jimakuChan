@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import { runAudioFeatureBrowserChecks } from "./audio_features_checks.ts";
 import { runCaptionSpacingBrowserChecks } from "./caption_spacing_checks.ts";
+import { runCloudRecognitionChecks } from "./cloud_recognition_checks.ts";
 import { runPresetMigrationBrowserChecks } from "./confirmed_migration_checks.ts";
 import { runPreviewBackgroundChecks } from "./preview_background_checks.ts";
 import { runInterimCaptionBrowserChecks } from "./interim_caption_checks.ts";
@@ -39,6 +40,7 @@ afterAll(async () => {
 test("browser: interim speech and translation behavior", runInterimCaptionBrowserChecks, 60_000);
 test("browser: saved preset migration behavior", runPresetMigrationBrowserChecks, 60_000);
 test("browser: speech-to-translation spacing behavior", runCaptionSpacingBrowserChecks, 60_000);
+test("browser: cloud recognition recovery guidance", runCloudRecognitionChecks, 60_000);
 test("browser: transparent preview background behavior", runPreviewBackgroundChecks, 60_000);
 test("browser: TinyASR missing-model focus behavior", runTinyAsrFocusBrowserChecks, 60_000);
 test("browser: microphone and audio processing behavior", runAudioFeatureBrowserChecks, 120_000);

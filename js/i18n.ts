@@ -248,9 +248,9 @@
       btnNoResultHelp: "英語モデルの取得へ",
       btnCopy: "コピー",
       localCloudWarn:
-        "この PC にはこの言語のローカルモデルが入っています．Chrome の仕様で，クラウドを選んでもローカルで認識されることがあります．",
+        "「クラウド（Google）」を選んでも，Chrome がローカルモデルを使うことがあります．このページでは Chrome の設定から取得したモデルを検出できない場合があります．結果が返らないときは，下の手順でローカルモデルを削除してください．",
       enModelNote: "英語モデルが無いと認識結果が返らないことがあります",
-      delGuideSummary: "詳しい人向け：ローカルモデルを消すには",
+      delGuideSummary: "クラウド認識が動かないとき：ローカルモデルを削除",
       delStep1: "コピーしたアドレスを Chrome のアドレスバーに貼り付けて開く",
       delStep2:
         "「自動字幕起こし」をオンにする（オンにすると，インストール済みの言語の一覧が表示されます）",
@@ -555,9 +555,9 @@
       btnNoResultHelp: "Go to English model",
       btnCopy: "Copy",
       localCloudWarn:
-        "A local model for this language is installed on this PC. Due to Chrome's behavior, recognition may run locally even when Cloud is selected.",
+        'Chrome may use an on-device model even when "Cloud (Google)" is selected. This site may not detect models installed through Chrome settings. If recognition returns no text, use the steps below to remove local models.',
       enModelNote: "Without the English model, recognition may return no results",
-      delGuideSummary: "For advanced users: removing local models",
+      delGuideSummary: "Cloud recognition not working? Remove local models",
       delStep1: "Paste the copied address into Chrome's address bar and open it",
       delStep2: 'Turn on "Live Caption" (a list of installed languages will appear)',
       delStep3: "Delete all languages in the list",

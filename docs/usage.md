@@ -59,6 +59,11 @@ Chrome(index.html)  ── 音声認識 ──▶ interim {type:'interim'} ─�
 - HTTPS または localhost と，WebAssembly／Worker／Cache Storage／`DecompressionStream` に対応するブラウザーが必要．`file://` では TinyASR を使えない．
 - TinyASR のコード／モデルの出所とライセンスは [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) を参照．
 
+## クラウド音声認識
+
+- 「クラウド（Google）」は Chrome の Web Speech API を使う．この API では，クラウドを選んでも Chrome がローカルモデルを選ぶ場合がある．サイトから Chrome の設定で取得したすべてのモデルを検出することもできない．
+- クラウドを選んでいるのに認識結果が返らない場合は，「基本」タブの「認識モデル」にある削除手順を確認し，Chrome のローカル音声モデルを削除して Chrome を再起動する．このアプリから Google の認識先を強制することはできない．
+
 ## Twitch Stream プリセット
 
 新規プロファイルでは Twitch Stream が選択される．Gaming プリセットと保存済みプロファイルは変更しない．見た目は暗い紫色のボックス，中央寄せ，下寄せの lower-third で，ゲーム HUD と重なる場合は設定で位置を調整する．
