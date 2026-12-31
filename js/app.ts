@@ -1524,7 +1524,8 @@
   // 表示モード（設定を隠して字幕だけ，同じ URL で運用できる）
   // ======================================================================
   let hintTimer = null;
-  let previewBgMode = "auto"; // プレビュー背景（auto/color/checker/black）．表示モード中は常に color（クロマキー用）
+  const previewBackgroundModes = ["auto", "color", "checker", "black"] as const;
+  let previewBgMode: (typeof previewBackgroundModes)[number] = "color";
   function sendPreviewMode() {
     sendLocal({
       type: "previewMode",
@@ -1931,11 +1932,10 @@
     apply(lang);
   }
   function initPreview() {
-    const modes = ["auto", "color", "checker", "black"];
-    let idx = 0;
+    let idx = previewBackgroundModes.indexOf(previewBgMode);
     const btn = $("#btnPreviewBg");
     const label = () => {
-      const m = modes[idx];
+      const m = previewBackgroundModes[idx];
       btn.textContent =
         m === "checker"
           ? t("previewBgChecker")
@@ -1946,8 +1946,8 @@
               : t("previewBg") + " (auto)";
     };
     btn.addEventListener("click", () => {
-      idx = (idx + 1) % modes.length;
-      previewBgMode = modes[idx];
+      idx = (idx + 1) % previewBackgroundModes.length;
+      previewBgMode = previewBackgroundModes[idx];
       sendPreviewMode();
       label();
     });

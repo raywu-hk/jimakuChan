@@ -27,7 +27,7 @@
   const isPopup = params.get("popup") === "1";
   // 透過は OBS ブラウザソース内（または ?transparent=1）でのみ有効．ポップアップ窓は常に背景色（クロマキー用）
   const allowTransparent = (inOBS || params.get("transparent") === "1") && !isPopup;
-  let previewMode = "auto"; // 'auto' | 'color' | 'checker' | 'black'
+  let previewMode = isPreview ? "color" : "auto"; // 'auto' | 'color' | 'checker' | 'black'
   document.body.classList.toggle("preview", isPreview);
 
   const DEFAULT: OverlayConfig = {
