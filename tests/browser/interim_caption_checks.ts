@@ -141,11 +141,17 @@ export async function runInterimCaptionBrowserChecks(): Promise<void> {
       lines: [0, 1].map((i) => document.getElementById("line" + i).textContent.trim()),
       interim: document.getElementById("line0").classList.contains("is-interim"),
       decoration: getComputedStyle(document.querySelector("#line0 .txt")).textDecorationStyle,
+      fontStyles: [0, 1].map((i) =>
+        getComputedStyle(document.querySelector(`#line${i} .txt`)).fontStyle,
+      ),
     }));
     const translationsDuring = await appPage.evaluate(() => window.__translationCalls.slice());
     check(
       "The app displays interim speech as provisional text",
-      during.lines[0] === interimText && during.interim && during.decoration === "dotted",
+      during.lines[0] === interimText &&
+        during.interim &&
+        during.decoration === "dotted" &&
+        during.fontStyles.every((fontStyle) => fontStyle === "normal"),
       during,
     );
     check(
